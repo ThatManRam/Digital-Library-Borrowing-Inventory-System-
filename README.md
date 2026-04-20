@@ -63,6 +63,20 @@ Never commit your `.env` file to GitHub. Add it to your `.gitignore` to keep sen
 
 ---
 
+### ⚙️ Database Creation
+
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(100) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password TEXT NOT NULL,
+    role VARCHAR(20) NOT NULL DEFAULT 'user',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+
+---
+
 ## ▶️ Running the Application
 
 Start the development server with:
