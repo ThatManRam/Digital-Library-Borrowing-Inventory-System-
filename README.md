@@ -1,32 +1,87 @@
-# Digital-Library-Borrowing-Inventory-System-
 
+# 📚 Digital Library Borrowing & Inventory System
 
-# Installation
+A secure digital library system that allows users to browse, borrow, and return books, while providing librarians with tools to manage inventory and track activity.
 
-Requires node, postgressql 
+---
 
-install everything with npm using:
-npm i express bcrypt pg jsonwebtoken dotenv
+## 🚀 Features
 
-You will also need a .env with these:
+* 🔐 Secure user authentication (login & registration)
+* 📖 Browseable book catalog
+* 📥 Book checkout & return system
+* 🧑‍💼 Librarian dashboard for inventory management
+* 📝 Activity log for tracking user actions
+
+---
+
+## 🛠️ Installation
+
+### Prerequisites
+
+Make sure you have the following installed:
+
+* [Node.js](https://nodejs.org/)
+* PostgreSQL
+
+---
+
+### Install Dependencies
+
+Run the following command:
+
+```bash
+npm install express bcrypt pg jsonwebtoken dotenv
+```
+
+---
+
+## ⚙️ Environment Configuration
+
+Create a `.env` file in the root directory and add the following:
+
+```env
 SECRET_KEY=
 PORT=
 DB_USER=
 DB_PASSWORD=
 DB_PORT=
 DB_NAME=
+```
 
-The SECRET_KEY is used in the encryption.
-the PORT is what port you want the website to run on
-the DB_USER is the user of the postgres db
-the DB_PASSWORD is the password of that user
-the DB_PORT is the database port
-the DB_NAME is the table that contains the info.
+### 🔑 Variable Details
 
-Make sure none of this is put on the github using the .gitignore and do not make this public
+* `SECRET_KEY` → Used for authentication and encryption (JWT)
+* `PORT` → Port the server will run on
+* `DB_USER` → PostgreSQL username
+* `DB_PASSWORD` → PostgreSQL password
+* `DB_PORT` → Database port (default: 5432)
+* `DB_NAME` → Name of your database
 
-# Running
-In order to run you need to use:
+⚠️ **Important:**
+Never commit your `.env` file to GitHub. Add it to your `.gitignore` to keep sensitive data secure.
+
+---
+
+## ▶️ Running the Application
+
+Start the development server with:
+
+```bash
 npm run devStart
+```
 
-make sure the database is right when running
+✅ Make sure:
+
+* Your PostgreSQL database is running
+* Your `.env` variables are correctly configured
+
+---
+
+## 🔒 Security Notes
+
+* Keep your `SECRET_KEY` private
+* Do not expose database credentials
+* Avoid making the repository public if it contains sensitive configurations
+
+---
