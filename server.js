@@ -69,6 +69,8 @@ app.post("/Login", async (req, res) => {
 });
 
 
+
+
 app.get('/Register',(req, res)=> {
     res.render("Register.ejs")
 });
