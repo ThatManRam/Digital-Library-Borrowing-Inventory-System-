@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Digital Library | Catalog</title>
+    <title>Digital Library | Librarian</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
     <style>
         :root {
             --primary-blue: #1a365d;
@@ -24,7 +25,6 @@
             height: 100vh;
         }
 
-        /* --- Header --- */
         header {
             background-color: var(--primary-blue);
             color: var(--white);
@@ -36,7 +36,13 @@
             z-index: 10;
         }
 
-        .logo { font-size: 1.5rem; font-weight: bold; display: flex; align-items: center; gap: 10px; }
+        .logo {
+            font-size: 1.5rem;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
 
         .search-container {
             flex-grow: 1;
@@ -53,12 +59,19 @@
             outline: none;
         }
 
-        .search-container i { position: absolute; left: 15px; top: 12px; color: #a0aec0; }
+        .search-container i {
+            position: absolute;
+            left: 15px;
+            top: 12px;
+            color: #a0aec0;
+        }
 
-        /* --- Main Layout --- */
-        .layout { display: flex; flex: 1; overflow: hidden; }
+        .layout {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
 
-        /* --- Sidebar --- */
         aside {
             width: 260px;
             background-color: var(--white);
@@ -69,15 +82,48 @@
             gap: 1.5rem;
         }
 
-        .nav-group h4 { font-size: 0.8rem; color: #718096; text-transform: uppercase; margin-bottom: 0.8rem; letter-spacing: 1px; }
-        .nav-item { display: flex; align-items: center; gap: 12px; padding: 0.6rem; text-decoration: none; color: var(--text-dark); border-radius: 8px; transition: 0.2s; }
-        .nav-item:hover { background-color: #ebf4ff; color: var(--primary-blue); }
-        .nav-item.active { background-color: var(--primary-blue); color: var(--white); }
+        .nav-group h4 {
+            font-size: 0.8rem;
+            color: #718096;
+            text-transform: uppercase;
+            margin-bottom: 0.8rem;
+            letter-spacing: 1px;
+        }
 
-        /* --- Catalog Area --- */
-        main { flex: 1; padding: 2rem; overflow-y: auto; }
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0.6rem;
+            text-decoration: none;
+            color: var(--text-dark);
+            border-radius: 8px;
+            transition: 0.2s;
+            cursor: pointer;
+        }
 
-        .catalog-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+        .nav-item:hover {
+            background-color: #ebf4ff;
+            color: var(--primary-blue);
+        }
+
+        .nav-item.active {
+            background-color: var(--primary-blue);
+            color: var(--white);
+        }
+
+        main {
+            flex: 1;
+            padding: 2rem;
+            overflow-y: auto;
+        }
+
+        .catalog-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+        }
 
         .book-grid {
             display: grid;
@@ -85,7 +131,6 @@
             gap: 2rem;
         }
 
-        /* --- Book Card --- */
         .book-card {
             background: var(--white);
             border-radius: 12px;
@@ -98,11 +143,33 @@
             justify-content: space-between;
         }
 
-        .book-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
+        .book-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px rgba(0,0,0,0.1);
+        }
 
-        .book-title { font-size: 1.2rem; font-weight: bold; margin-bottom: 0.5rem; color: var(--primary-blue); }
-        .book-author { color: #4a5568; margin-bottom: 1rem; font-style: italic; }
-        
+        .book-image {
+            width: 100%;
+            height: 220px;
+            object-fit: cover;
+            border-radius: 10px;
+            margin-bottom: 1rem;
+            background-color: #e2e8f0;
+        }
+
+        .book-title {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+            color: var(--primary-blue);
+        }
+
+        .book-author {
+            color: #4a5568;
+            margin-bottom: 1rem;
+            font-style: italic;
+        }
+
         .availability {
             display: flex;
             align-items: center;
@@ -117,21 +184,16 @@
             font-size: 0.75rem;
             font-weight: bold;
         }
-        .status-available { background: #c6f6d5; color: #22543d; }
-        .status-low { background: #feebc8; color: #744210; }
 
-        .checkout-btn {
-            background-color: var(--primary-blue);
-            color: white;
-            border: none;
-            padding: 0.8rem;
-            border-radius: 8px;
-            cursor: pointer;
-            font-weight: bold;
-            transition: 0.2s;
+        .status-available {
+            background: #c6f6d5;
+            color: #22543d;
         }
 
-        .checkout-btn:hover { background-color: #2c5282; }
+        .status-low {
+            background: #feebc8;
+            color: #744210;
+        }
 
         .logout-btn {
             background: transparent;
@@ -141,16 +203,110 @@
             border-radius: 6px;
             cursor: pointer;
         }
+
+        .book-form {
+            background: var(--white);
+            padding: 1.5rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+            max-width: 650px;
+        }
+
+        .book-form label {
+            font-weight: bold;
+            color: var(--primary-blue);
+        }
+
+        .book-form input,
+        .book-form textarea {
+            padding: 0.7rem;
+            border: 1px solid #cbd5e0;
+            border-radius: 8px;
+            font-size: 1rem;
+        }
+
+        .save-btn {
+            background-color: var(--primary-blue);
+            color: white;
+            border: none;
+            padding: 0.8rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .save-btn:hover {
+            background-color: #2c5282;
+        }
+
+        .cancel-btn {
+            background-color: #718096;
+            color: white;
+            border: none;
+            padding: 0.8rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .editor-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .editor-book {
+            background: var(--white);
+            padding: 1rem;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .editor-actions button {
+            margin-left: 0.5rem;
+            padding: 0.5rem 0.8rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .edit-btn {
+            background-color: #3182ce;
+            color: white;
+        }
+
+        .delete-btn {
+            background-color: #e53e3e;
+            color: white;
+        }
+
+        .small-text {
+            color: #718096;
+            font-size: 0.9rem;
+        }
     </style>
 </head>
+
 <body>
 
 <header>
-    <div class="logo"><i class="fas fa-book-reader"></i> <%= username %></div>
+    <div class="logo">
+        <i class="fas fa-book-reader"></i>
+        <%= username %>
+    </div>
+
     <div class="search-container">
         <i class="fas fa-search"></i>
-        <input type="text" placeholder="Search by title, author, or ISBN...">
+        <input id="searchInput" type="text" placeholder="Search by title, author, or ISBN..." oninput="filterBooks()">
     </div>
+
     <button class="logout-btn" onclick="logout()">Logout</button>
 </header>
 
@@ -158,73 +314,327 @@
     <aside>
         <div class="nav-group">
             <h4>Explore</h4>
-            <a href="#" class="nav-item active"><i class="fas fa-th-large"></i> All Books</a>
-            <a href="#" class="nav-item"><i class="fas fa-fire"></i> Popular</a>
-            <a href="#" class="nav-item"><i class="fas fa-clock"></i> New Arrivals</a>
+
+            <a class="nav-item active" id="catalogNav" onclick="showCatalog()">
+                <i class="fas fa-th-large"></i> All Books
+            </a>
+
+            <a class="nav-item" onclick="showCatalog()">
+                <i class="fas fa-fire"></i> Popular
+            </a>
+
+            <a class="nav-item" onclick="showCatalog()">
+                <i class="fas fa-clock"></i> New Arrivals
+            </a>
         </div>
+
         <div class="nav-group">
-            <h4>My Library</h4>
-            <a href="#" class="nav-item"><i class="fas fa-bookmark"></i> My Borrowed</a>
-            <a href="#" class="nav-item"><i class="fas fa-history"></i> History</a>
+            <h4>Librarian Tools</h4>
+
+            <a class="nav-item" id="editorNav" onclick="showBookEditor()">
+                <i class="fas fa-certificate"></i> Book Editor
+            </a>
+
+            <a class="nav-item">
+                <i class="fas fa-history"></i> History
+            </a>
         </div>
     </aside>
 
     <main>
-        <div class="catalog-header">
-            <h2>Bookshelf Catalog</h2>
-            <p id="book-count">Showing all available books</p>
-        </div>
+        <section id="catalog-section">
+            <div class="catalog-header">
+                <h2>Bookshelf Catalog</h2>
+                <p id="book-count">Showing all available books</p>
+            </div>
 
-        <div id="catalog" class="book-grid">
-            <p>Loading the collection...</p>
-        </div>
+            <div id="catalog" class="book-grid">
+                <p>Loading the collection...</p>
+            </div>
+        </section>
+
+        <section id="book-editor-section" style="display: none;">
+            <div class="catalog-header">
+                <h2>Book Editor</h2>
+                <p>Add, edit, or delete books</p>
+            </div>
+
+            <form id="bookForm" class="book-form">
+                <input type="hidden" id="bookId">
+
+                <label>Book Title</label>
+                <input type="text" id="bookTitle" required>
+
+                <label>Book Quantity</label>
+                <input type="number" id="bookQuantity" min="0" required>
+
+                <label>Book Author</label>
+                <input type="text" id="bookAuthor" required>
+
+                <label>Publish Date</label>
+                <input type="date" id="bookPublishDate">
+
+                <label>Image Path or URL</label>
+                <input type="text" id="bookImage" placeholder="/images/book-cover.jpg">
+
+                <label>About Book</label>
+                <textarea id="bookAbout" rows="4" placeholder="Short description of the book"></textarea>
+
+                <button type="submit" class="save-btn" id="saveBookBtn">Add Book</button>
+                <button type="button" class="cancel-btn" onclick="resetBookForm()">Cancel Edit</button>
+            </form>
+
+            <h3>Existing Books</h3>
+
+            <div id="book-editor-list" class="editor-list">
+                <p>Loading books...</p>
+            </div>
+        </section>
     </main>
 </div>
 
 <script>
+    let allBooks = [];
+
     async function fetchBooks() {
         try {
             const response = await fetch('/api/books');
-            const books = await response.json();
-            const catalog = document.getElementById('catalog');
-            catalog.innerHTML = '';
 
-            books.forEach(book => {
-                const isLow = book.available_copies < 3;
-                const card = `
-                    <div class="book-card">
-                        <div>
-                            <div class="book-title">${book.title}</div>
-                            <div class="book-author">by ${book.author}</div>
-                            <div class="availability">
-                                <span class="status-pill ${isLow ? 'status-low' : 'status-available'}">
-                                    ${isLow ? 'Low Stock' : 'In Stock'}
-                                </span>
-                                <span>${book.available_copies} copies left</span>
-                            </div>
-                        </div>
-                        <button class="checkout-btn" onclick="checkoutBook(${book.id})">
-                            Reserve Book
-                        </button>
-                    </div>
-                `;
-                catalog.innerHTML += card;
-            });
+            if (!response.ok) {
+                throw new Error("Failed to fetch books");
+            }
+
+            const books = await response.json();
+            allBooks = books;
+
+            renderCatalog(books);
+            renderEditorList(books);
+
         } catch (error) {
             console.error('Fetch error:', error);
-            document.getElementById('catalog').innerHTML = '<p>Error loading catalog. Please try again later.</p>';
+            document.getElementById('catalog').innerHTML = '<p>Error loading catalog.</p>';
+            document.getElementById('book-editor-list').innerHTML = '<p>Error loading books.</p>';
         }
     }
 
+    function renderCatalog(books) {
+        const catalog = document.getElementById('catalog');
+        const bookCount = document.getElementById('book-count');
+
+        catalog.innerHTML = '';
+
+        if (books.length === 0) {
+            catalog.innerHTML = '<p>No books found.</p>';
+            bookCount.textContent = 'No books available';
+            return;
+        }
+
+        bookCount.textContent = `Showing ${books.length} book(s)`;
+
+        books.forEach(book => {
+            const isLow = Number(book.quantity) < 3;
+
+            const imageHtml = book.image
+                ? `<img class="book-image" src="${book.image}" alt="${book.title}">`
+                : `<div class="book-image"></div>`;
+
+            const card = `
+                <div class="book-card">
+                    <div>
+                        ${imageHtml}
+
+                        <div class="book-title">${book.title}</div>
+                        <div class="book-author">by ${book.author}</div>
+
+                        <p>${book.about || ''}</p>
+
+                        <div class="availability">
+                            <span class="status-pill ${isLow ? 'status-low' : 'status-available'}">
+                                ${isLow ? 'Low Stock' : 'In Stock'}
+                            </span>
+                            <span>${book.quantity} copies left</span>
+                        </div>
+
+                        <p class="small-text">
+                            Published: ${book.publish_date ? book.publish_date.split("T")[0] : "Unknown"}
+                        </p>
+                    </div>
+                </div>
+            `;
+
+            catalog.innerHTML += card;
+        });
+    }
+
+    function renderEditorList(books) {
+        const editorList = document.getElementById('book-editor-list');
+        editorList.innerHTML = '';
+
+        if (books.length === 0) {
+            editorList.innerHTML = '<p>No books available to edit.</p>';
+            return;
+        }
+
+        books.forEach(book => {
+            const safeBook = encodeURIComponent(JSON.stringify(book));
+
+            const editorCard = `
+                <div class="editor-book">
+                    <div>
+                        <strong>${book.title}</strong>
+                        <p>Author: ${book.author}</p>
+                        <p>Quantity: ${book.quantity}</p>
+                    </div>
+
+                    <div class="editor-actions">
+                        <button class="edit-btn" onclick="editBook('${safeBook}')">Edit</button>
+                        <button class="delete-btn" onclick="deleteBook(${book.id})">Delete</button>
+                    </div>
+                </div>
+            `;
+
+            editorList.innerHTML += editorCard;
+        });
+    }
+
+    function showBookEditor() {
+        document.getElementById('catalog-section').style.display = 'none';
+        document.getElementById('book-editor-section').style.display = 'block';
+
+        document.getElementById('catalogNav').classList.remove('active');
+        document.getElementById('editorNav').classList.add('active');
+
+        fetchBooks();
+    }
+
+    function showCatalog() {
+        document.getElementById('book-editor-section').style.display = 'none';
+        document.getElementById('catalog-section').style.display = 'block';
+
+        document.getElementById('editorNav').classList.remove('active');
+        document.getElementById('catalogNav').classList.add('active');
+
+        fetchBooks();
+    }
+
+    document.getElementById("bookForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const id = document.getElementById("bookId").value;
+
+        const bookData = {
+            title: document.getElementById("bookTitle").value,
+            quantity: Number(document.getElementById("bookQuantity").value),
+            author: document.getElementById("bookAuthor").value,
+            publish_date: document.getElementById("bookPublishDate").value,
+            image: document.getElementById("bookImage").value,
+            about: document.getElementById("bookAbout").value
+        };
+
+        let url = "/api/books";
+        let method = "POST";
+
+        if (id) {
+            url = `/api/books/${id}`;
+            method = "PUT";
+        }
+
+        try {
+            const response = await fetch(url, {
+                method: method,
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(bookData)
+            });
+
+            if (response.ok) {
+                resetBookForm();
+                fetchBooks();
+            } else {
+                const errorData = await response.json();
+                alert(errorData.message || "Something went wrong saving the book.");
+            }
+
+        } catch (error) {
+            console.error(error);
+            alert("Could not save book.");
+        }
+    });
+
+    function editBook(encodedBook) {
+        const book = JSON.parse(decodeURIComponent(encodedBook));
+
+        document.getElementById("bookId").value = book.id;
+        document.getElementById("bookTitle").value = book.title;
+        document.getElementById("bookQuantity").value = book.quantity;
+        document.getElementById("bookAuthor").value = book.author;
+
+        if (book.publish_date) {
+            document.getElementById("bookPublishDate").value = book.publish_date.split("T")[0];
+        } else {
+            document.getElementById("bookPublishDate").value = "";
+        }
+
+        document.getElementById("bookImage").value = book.image || "";
+        document.getElementById("bookAbout").value = book.about || "";
+
+        document.getElementById("saveBookBtn").textContent = "Update Book";
+
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
+    }
+
+    async function deleteBook(id) {
+        const confirmDelete = confirm("Are you sure you want to delete this book?");
+
+        if (!confirmDelete) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/books/${id}`, {
+                method: "DELETE"
+            });
+
+            if (response.ok) {
+                fetchBooks();
+            } else {
+                const errorData = await response.json();
+                alert(errorData.message || "Could not delete book.");
+            }
+
+        } catch (error) {
+            console.error(error);
+            alert("Could not delete book.");
+        }
+    }
+
+    function resetBookForm() {
+        document.getElementById("bookForm").reset();
+        document.getElementById("bookId").value = "";
+        document.getElementById("saveBookBtn").textContent = "Add Book";
+    }
+
+    function filterBooks() {
+        const searchValue = document.getElementById("searchInput").value.toLowerCase();
+
+        const filteredBooks = allBooks.filter(book => {
+            return (
+                book.title.toLowerCase().includes(searchValue) ||
+                book.author.toLowerCase().includes(searchValue)
+            );
+        });
+
+        renderCatalog(filteredBooks);
+    }
+
     function logout() {
-        window.location.href = '/Logout';
+        window.location.href = '/logout';
     }
 
-    async function checkoutBook(id) {
-        alert("Checkout feature coming soon! Book ID: " + id);
-    }
-
-    // Load catalog on page start
     fetchBooks();
 </script>
 

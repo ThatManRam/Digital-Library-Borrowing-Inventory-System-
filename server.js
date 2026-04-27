@@ -21,6 +21,7 @@ const pool = new pg.Pool({
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(express.static("public"));
 
 const cookieParser = require("cookie-parser");
 app.use(cookieParser());
@@ -170,6 +171,91 @@ app.get("/userinfo", verifyToken,authorizeRoles("admin"), (req,res) =>{
 app.get('/logout', (req, res) => {
     res.clearCookie('token');
     res.redirect('/Login');
+});
+
+app.get("/api/books", verifyToken, async (req, res) => {
+    try {
+        const result = await pool.query(
+            "SELECT * FROM books ORDER BY id DESC"
+        );
+
+        res.json(result.rows);
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+app.post("/api/books", verifyToken, authorizeRoles("librarian"), async (req, res) => {
+    try {
+        const { title, quantity, author, publish_date, image, about } = req.body;
+
+        const result = await pool.query(
+            `INSERT INTO books 
+            (title, quantity, author, publish_date, image, about)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING *`,
+            [title, quantity, author, publish_date || null, image, about]
+        );
+
+        res.status(201).json(result.rows[0]);
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+app.put("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { title, quantity, author, publish_date, image, about } = req.body;
+
+        const result = await pool.query(
+            `UPDATE books
+             SET title = $1,
+                 quantity = $2,
+                 author = $3,
+                 publish_date = $4,
+                 image = $5,
+                 about = $6
+             WHERE id = $7
+             RETURNING *`,
+            [title, quantity, author, publish_date || null, image, about, id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "Book not found" });
+        }
+
+        res.json(result.rows[0]);
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+app.delete("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const result = await pool.query(
+            "DELETE FROM books WHERE id = $1 RETURNING *",
+            [id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "Book not found" });
+        }
+
+        res.json({ message: "Book deleted" });
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
 });
 
 //start server
