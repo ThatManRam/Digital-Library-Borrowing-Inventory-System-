@@ -22,11 +22,24 @@ const pool = new pg.Pool({
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+const cookieParser = require("cookie-parser");
+app.use(cookieParser());
 
 
 app.get('/',(req, res)=> {
     res.render("index.ejs")
 
+});
+
+app.get('/Library',verifyToken,authorizeRoles("user"),(req, res)=> {
+    res.render("LibraryUser.ejs")
+
+});
+
+app.get('/Librarian', verifyToken, authorizeRoles("librarian"), (req, res) => {
+    res.render("LibraryLibrarian.ejs", {
+        username: req.user.username
+    });
 });
 
 app.get('/Login',(req, res)=> {
@@ -55,19 +68,31 @@ app.post("/Login", async (req, res) => {
         }
 
         const token = jwt.sign(
-            { userId: user.id },
+            {
+                userId: user.id,
+                username: user.username,
+                email: user.email,
+                role: user.role
+            },
             process.env.SECRET_KEY,
-            { expiresIn: "1h" }
+            { expiresIn: "2h" }
         );
 
-        res.json({ token });
+        res.cookie("token", token, {
+            httpOnly: true,
+            sameSite: "strict",
+            maxAge: 12 * 60 * 60 * 1000
+        });
+
+        res.json({
+            role: user.role
+        });
 
     } catch (error) {
         console.error(error.message);
         res.status(500).send("Server Error");
     }
 });
-
 
 
 
@@ -104,32 +129,47 @@ app.post("/Register", async (req, res) => {
         res.status(500).send("Server Error");
     }
 });
-function verifyToken(req,res,next){
-const token = req.headers.authorization && req.headers.authorization.split(" ")[1];
+function verifyToken(req, res, next) {
+    const authHeader = req.headers.authorization;
+    const headerToken = authHeader && authHeader.split(" ")[1];
 
-if (!token) {
-    return res.status(401).json({message: "Missing token"});
+    const cookieToken = req.cookies && req.cookies.token;
+
+    const token = headerToken || cookieToken;
+
+    if (!token) {
+        return res.status(401).json({ message: "Missing token" });
+    }
+
+    try {
+        const decoded = jwt.verify(token, process.env.SECRET_KEY);
+        req.user = decoded;
+        next();
+    } catch (error) {
+        console.error("Token verification failed:", error.message);
+        res.status(401).json({ message: "Invalid token" });
+    }
+}
+function authorizeRoles(...allowedRoles) {
+    return (req, res, next) => {
+        if (!allowedRoles.includes(req.user.role)) {
+            return res.status(403).json({
+                message: "Access denied"
+              
+            });
+        }
+
+        next();
+    };
 }
 
-try {
-const decoded = jwt.verify(token, process.env.SECRET_KEY);
-    req.user = decoded;
-    next();
+app.get("/userinfo", verifyToken,authorizeRoles("admin"), (req,res) =>{
+    res.json({user:req.user});
+});
 
-} catch (error) {
-    console.error("Token verification failed:", error.message);
-    res.status(401).json({message: "Invalid token"});
-}
-}
-
-app.get("/userinfo", verifyToken, (req,res) =>{
-res.json({user:req.user});
-})
-
-
-//Base HMTL ADD LIBRARY HERE
-app.get('/Base',(req, res)=> {
-    res.render("Base.ejs")
+app.get('/logout', (req, res) => {
+    res.clearCookie('token');
+    res.redirect('/Login');
 });
 
 //start server
