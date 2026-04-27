@@ -1,3 +1,5 @@
+require('dotenv').config()
+console.log("Database Password Check:", process.env.DB_PASSWORD);
 const express = require("express")
 const bcrypt = require("bcrypt")
 const pg = require("pg")
@@ -104,6 +106,17 @@ app.post("/Register", async (req, res) => {
         res.status(500).send("Server Error");
     }
 });
+
+// This tells the server: "When the browser asks for /api/books, go get them from Postgres"
+app.get('/api/books', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM books ORDER BY title ASC');
+        res.json(result.rows); // Sends the books back to your "Loading catalog..." script
+    } catch (err) {
+        console.error("Database error:", err);
+        res.status(500).json({ error: "Database connection failed" });
+    }
+});
 function verifyToken(req,res,next){
 const token = req.headers.authorization && req.headers.authorization.split(" ")[1];
 
@@ -129,7 +142,7 @@ res.json({user:req.user});
 
 //Base HMTL ADD LIBRARY HERE
 app.get('/Base',(req, res)=> {
-    res.render("Base.ejs")
+    res.render("Index.ejs")
 });
 
 //start server

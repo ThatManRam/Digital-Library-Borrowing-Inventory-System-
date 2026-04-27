@@ -1,0 +1,25 @@
+-- Run this in pgAdmin to set up the local database!
+
+CREATE TABLE users ( 
+    id SERIAL PRIMARY KEY, 
+    username VARCHAR(100) NOT NULL, 
+    email VARCHAR(255) UNIQUE NOT NULL, 
+    password TEXT NOT NULL, 
+    role VARCHAR(20) NOT NULL DEFAULT 'user', 
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP 
+);
+
+CREATE TABLE books (
+    id SERIAL PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    author VARCHAR(100) NOT NULL,
+    available_copies INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO books (title, author, available_copies) VALUES
+('The Art of Invisibility', 'Kevin Mitnick', 5),
+('Hacking: The Art of Exploitation', 'Jon Erickson', 3),
+('Social Engineering: The Science of Human Hacking', 'Christopher Hadnagy', 2),
+('Applied Cryptography', 'Bruce Schneier', 4),
+('Ghost in the Wires', 'Kevin Mitnick', 2);
