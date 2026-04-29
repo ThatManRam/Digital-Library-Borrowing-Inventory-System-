@@ -31,7 +31,7 @@ Make sure you have the following installed:
 Run the following command:
 
 ```bash
-npm install express bcrypt pg jsonwebtoken dotenv cookie-parser
+npm install express bcrypt pg jsonwebtoken dotenv cookie-parser validator
 ```
 
 ---

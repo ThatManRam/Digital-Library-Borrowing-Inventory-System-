@@ -417,85 +417,137 @@
         }
     }
 
-    function renderCatalog(books) {
-        const catalog = document.getElementById('catalog');
-        const bookCount = document.getElementById('book-count');
+  function renderCatalog(books) {
+    const catalog = document.getElementById('catalog');
+    const bookCount = document.getElementById('book-count');
 
-        catalog.innerHTML = '';
+    catalog.innerHTML = '';
 
-        if (books.length === 0) {
-            catalog.innerHTML = '<p>No books found.</p>';
-            bookCount.textContent = 'No books available';
-            return;
-        }
-
-        bookCount.textContent = `Showing ${books.length} book(s)`;
-
-        books.forEach(book => {
-            const isLow = Number(book.quantity) < 3;
-
-            const imageHtml = book.image
-                ? `<img class="book-image" src="${book.image}" alt="${book.title}">`
-                : `<div class="book-image"></div>`;
-
-            const card = `
-                <div class="book-card">
-                    <div>
-                        ${imageHtml}
-
-                        <div class="book-title">${book.title}</div>
-                        <div class="book-author">by ${book.author}</div>
-
-                        <p>${book.about || ''}</p>
-
-                        <div class="availability">
-                            <span class="status-pill ${isLow ? 'status-low' : 'status-available'}">
-                                ${isLow ? 'Low Stock' : 'In Stock'}
-                            </span>
-                            <span>${book.quantity} copies left</span>
-                        </div>
-
-                        <p class="small-text">
-                            Published: ${book.publish_date ? book.publish_date.split("T")[0] : "Unknown"}
-                        </p>
-                    </div>
-                </div>
-            `;
-
-            catalog.innerHTML += card;
-        });
+    if (books.length === 0) {
+        const emptyMessage = document.createElement("p");
+        emptyMessage.textContent = "No books found.";
+        catalog.appendChild(emptyMessage);
+        bookCount.textContent = "No books available";
+        return;
     }
 
-    function renderEditorList(books) {
-        const editorList = document.getElementById('book-editor-list');
-        editorList.innerHTML = '';
+    bookCount.textContent = `Showing ${books.length} book(s)`;
 
-        if (books.length === 0) {
-            editorList.innerHTML = '<p>No books available to edit.</p>';
-            return;
+    books.forEach(book => {
+        const isLow = Number(book.quantity) < 3;
+
+        const card = document.createElement("div");
+        card.className = "book-card";
+
+        const content = document.createElement("div");
+
+        if (book.image) {
+            const img = document.createElement("img");
+            img.className = "book-image";
+            img.src = book.image;
+            img.alt = book.title || "Book cover";
+            content.appendChild(img);
+        } else {
+            const placeholder = document.createElement("div");
+            placeholder.className = "book-image";
+            content.appendChild(placeholder);
         }
 
-        books.forEach(book => {
-            const safeBook = encodeURIComponent(JSON.stringify(book));
+        const title = document.createElement("div");
+        title.className = "book-title";
+        title.textContent = book.title;
 
-            const editorCard = `
-                <div class="editor-book">
-                    <div>
-                        <strong>${book.title}</strong>
-                        <p>Author: ${book.author}</p>
-                        <p>Quantity: ${book.quantity}</p>
-                    </div>
+        const author = document.createElement("div");
+        author.className = "book-author";
+        author.textContent = `by ${book.author}`;
 
-                    <div class="editor-actions">
-                        <button class="edit-btn" onclick="editBook('${safeBook}')">Edit</button>
-                        <button class="delete-btn" onclick="deleteBook(${book.id})">Delete</button>
-                    </div>
-                </div>
-            `;
+        const about = document.createElement("p");
+        about.textContent = book.about || "";
 
-            editorList.innerHTML += editorCard;
-        });
+        const availability = document.createElement("div");
+        availability.className = "availability";
+
+        const status = document.createElement("span");
+        status.className = `status-pill ${isLow ? "status-low" : "status-available"}`;
+        status.textContent = isLow ? "Low Stock" : "In Stock";
+
+        const quantity = document.createElement("span");
+        quantity.textContent = `${book.quantity} copies left`;
+
+        availability.appendChild(status);
+        availability.appendChild(quantity);
+
+        const published = document.createElement("p");
+        published.className = "small-text";
+        published.textContent = `Published: ${book.publish_date ? book.publish_date.split("T")[0] : "Unknown"}`;
+
+        content.appendChild(title);
+        content.appendChild(author);
+        content.appendChild(about);
+        content.appendChild(availability);
+        content.appendChild(published);
+
+        card.appendChild(content);
+        catalog.appendChild(card);
+    });
+}
+
+   function renderEditorList(books) {
+    const editorList = document.getElementById('book-editor-list');
+    editorList.innerHTML = '';
+
+    if (books.length === 0) {
+        const emptyMessage = document.createElement("p");
+        emptyMessage.textContent = "No books available to edit.";
+        editorList.appendChild(emptyMessage);
+        return;
     }
+
+    books.forEach(book => {
+        const editorBook = document.createElement("div");
+        editorBook.className = "editor-book";
+
+        const info = document.createElement("div");
+
+        const title = document.createElement("strong");
+        title.textContent = book.title;
+
+        const author = document.createElement("p");
+        author.textContent = `Author: ${book.author}`;
+
+        const quantity = document.createElement("p");
+        quantity.textContent = `Quantity: ${book.quantity}`;
+
+        info.appendChild(title);
+        info.appendChild(author);
+        info.appendChild(quantity);
+
+        const actions = document.createElement("div");
+        actions.className = "editor-actions";
+
+        const editButton = document.createElement("button");
+        editButton.className = "edit-btn";
+        editButton.textContent = "Edit";
+        editButton.addEventListener("click", () => {
+            editBook(book);
+        });
+
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "delete-btn";
+        deleteButton.textContent = "Delete";
+        deleteButton.addEventListener("click", () => {
+            deleteBook(book.id);
+        });
+
+        actions.appendChild(editButton);
+        actions.appendChild(deleteButton);
+
+        editorBook.appendChild(info);
+        editorBook.appendChild(actions);
+
+        editorList.appendChild(editorBook);
+    });
+}
 
     function showBookEditor() {
         document.getElementById('catalog-section').style.display = 'none';
@@ -562,30 +614,23 @@
         }
     });
 
-    function editBook(encodedBook) {
-        const book = JSON.parse(decodeURIComponent(encodedBook));
+ function editBook(book) {
+    document.getElementById("bookId").value = book.id;
+    document.getElementById("bookTitle").value = book.title;
+    document.getElementById("bookQuantity").value = book.quantity;
+    document.getElementById("bookAuthor").value = book.author;
 
-        document.getElementById("bookId").value = book.id;
-        document.getElementById("bookTitle").value = book.title;
-        document.getElementById("bookQuantity").value = book.quantity;
-        document.getElementById("bookAuthor").value = book.author;
-
-        if (book.publish_date) {
-            document.getElementById("bookPublishDate").value = book.publish_date.split("T")[0];
-        } else {
-            document.getElementById("bookPublishDate").value = "";
-        }
-
-        document.getElementById("bookImage").value = book.image || "";
-        document.getElementById("bookAbout").value = book.about || "";
-
-        document.getElementById("saveBookBtn").textContent = "Update Book";
-
-        window.scrollTo({
-            top: 0,
-            behavior: "smooth"
-        });
+    if (book.publish_date) {
+        document.getElementById("bookPublishDate").value = book.publish_date.split("T")[0];
+    } else {
+        document.getElementById("bookPublishDate").value = "";
     }
+
+    document.getElementById("bookImage").value = book.image || "";
+    document.getElementById("bookAbout").value = book.about || "";
+
+    document.getElementById("saveBookBtn").textContent = "Update Book";
+}
 
     async function deleteBook(id) {
         const confirmDelete = confirm("Are you sure you want to delete this book?");

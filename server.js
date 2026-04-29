@@ -3,6 +3,7 @@ const bcrypt = require("bcrypt")
 const pg = require("pg")
 const jwt = require("jsonwebtoken")
 const dotenv = require("dotenv")
+const validator = require("validator");
 
 require("dotenv").config();
 
@@ -190,14 +191,22 @@ app.get("/api/books", verifyToken, async (req, res) => {
 app.post("/api/books", verifyToken, authorizeRoles("librarian"), async (req, res) => {
     try {
         const { title, quantity, author, publish_date, image, about } = req.body;
+        const cleanedBook = cleanBookInput(req.body);
 
         const result = await pool.query(
             `INSERT INTO books 
             (title, quantity, author, publish_date, image, about)
             VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING *`,
-            [title, quantity, author, publish_date || null, image, about]
-        );
+            [
+                cleanedBook.title,
+                cleanedBook.quantity,
+                cleanedBook.author,
+                cleanedBook.publish_date,
+                cleanedBook.image,
+                cleanedBook.about
+            ]
+);
 
         res.status(201).json(result.rows[0]);
 
@@ -211,7 +220,8 @@ app.put("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (req, 
     try {
         const { id } = req.params;
         const { title, quantity, author, publish_date, image, about } = req.body;
-
+        const cleanedBook = cleanBookInput(req.body);
+        
         const result = await pool.query(
             `UPDATE books
              SET title = $1,
@@ -222,7 +232,15 @@ app.put("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (req, 
                  about = $6
              WHERE id = $7
              RETURNING *`,
-            [title, quantity, author, publish_date || null, image, about, id]
+            [
+                cleanedBook.title,
+                cleanedBook.quantity,
+                cleanedBook.author,
+                cleanedBook.publish_date,
+                cleanedBook.image,
+                cleanedBook.about,
+                id
+            ]
         );
 
         if (result.rows.length === 0) {
@@ -262,3 +280,48 @@ app.delete("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (re
 app.listen(port, () => {
     console.log('Server is running on http://localhost:3000');
 });
+
+
+function cleanBookInput(book) {
+    return {
+        title: validator.escape(book.title || "").trim(),
+        quantity: Number(book.quantity),
+        author: validator.escape(book.author || "").trim(),
+        publish_date: book.publish_date || null,
+        image: book.image || "",
+        about: validator.escape(book.about || "").trim()
+    };
+}
+
+function cleanImagePath(image) {
+    if (!image) return "";
+
+    const trimmedImage = image.trim();
+
+    const isLocalImage = trimmedImage.startsWith("/images/");
+    const isHttpsImage = trimmedImage.startsWith("https://");
+
+    if (!isLocalImage && !isHttpsImage) {
+        return "";
+    }
+
+    return trimmedImage;
+}
+
+function validateBookInput(book) {
+    const quantity = Number(book.quantity);
+
+    if (!book.title || book.title.trim() === "") {
+        return "Book title is required";
+    }
+
+    if (!book.author || book.author.trim() === "") {
+        return "Book author is required";
+    }
+
+    if (!Number.isInteger(quantity) || quantity < 0) {
+        return "Book quantity must be a whole number greater than or equal to 0";
+    }
+
+    return null;
+}
