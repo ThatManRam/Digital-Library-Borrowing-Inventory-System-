@@ -3,6 +3,7 @@ const bcrypt = require("bcrypt")
 const pg = require("pg")
 const jwt = require("jsonwebtoken")
 const dotenv = require("dotenv")
+const validator = require("validator");
 
 require("dotenv").config();
 
@@ -21,12 +22,26 @@ const pool = new pg.Pool({
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(express.static("public"));
 
+const cookieParser = require("cookie-parser");
+app.use(cookieParser());
 
 
 app.get('/',(req, res)=> {
     res.render("index.ejs")
 
+});
+
+app.get('/Library',verifyToken,authorizeRoles("user"),(req, res)=> {
+    res.render("LibraryUser.ejs")
+
+});
+
+app.get('/Librarian', verifyToken, authorizeRoles("librarian"), (req, res) => {
+    res.render("LibraryLibrarian.ejs", {
+        username: req.user.username
+    });
 });
 
 app.get('/Login',(req, res)=> {
@@ -55,19 +70,31 @@ app.post("/Login", async (req, res) => {
         }
 
         const token = jwt.sign(
-            { userId: user.id },
+            {
+                userId: user.id,
+                username: user.username,
+                email: user.email,
+                role: user.role
+            },
             process.env.SECRET_KEY,
-            { expiresIn: "1h" }
+            { expiresIn: "2h" }
         );
 
-        res.json({ token });
+        res.cookie("token", token, {
+            httpOnly: true,
+            sameSite: "strict",
+            maxAge: 12 * 60 * 60 * 1000
+        });
+
+        res.json({
+            role: user.role
+        });
 
     } catch (error) {
         console.error(error.message);
         res.status(500).send("Server Error");
     }
 });
-
 
 
 
@@ -104,35 +131,197 @@ app.post("/Register", async (req, res) => {
         res.status(500).send("Server Error");
     }
 });
-function verifyToken(req,res,next){
-const token = req.headers.authorization && req.headers.authorization.split(" ")[1];
+function verifyToken(req, res, next) {
+    const authHeader = req.headers.authorization;
+    const headerToken = authHeader && authHeader.split(" ")[1];
 
-if (!token) {
-    return res.status(401).json({message: "Missing token"});
+    const cookieToken = req.cookies && req.cookies.token;
+
+    const token = headerToken || cookieToken;
+
+    if (!token) {
+        return res.status(401).json({ message: "Missing token" });
+    }
+
+    try {
+        const decoded = jwt.verify(token, process.env.SECRET_KEY);
+        req.user = decoded;
+        next();
+    } catch (error) {
+        console.error("Token verification failed:", error.message);
+        res.status(401).json({ message: "Invalid token" });
+    }
+}
+function authorizeRoles(...allowedRoles) {
+    return (req, res, next) => {
+        if (!allowedRoles.includes(req.user.role)) {
+            return res.status(403).json({
+                message: "Access denied"
+              
+            });
+        }
+
+        next();
+    };
 }
 
-try {
-const decoded = jwt.verify(token, process.env.SECRET_KEY);
-    req.user = decoded;
-    next();
+app.get("/userinfo", verifyToken,authorizeRoles("admin"), (req,res) =>{
+    res.json({user:req.user});
+});
 
-} catch (error) {
-    console.error("Token verification failed:", error.message);
-    res.status(401).json({message: "Invalid token"});
-}
-}
+app.get('/logout', (req, res) => {
+    res.clearCookie('token');
+    res.redirect('/Login');
+});
 
-app.get("/userinfo", verifyToken, (req,res) =>{
-res.json({user:req.user});
-})
+app.get("/api/books", verifyToken, async (req, res) => {
+    try {
+        const result = await pool.query(
+            "SELECT * FROM books ORDER BY id DESC"
+        );
 
+        res.json(result.rows);
 
-//Base HMTL ADD LIBRARY HERE
-app.get('/Base',(req, res)=> {
-    res.render("Base.ejs")
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+app.post("/api/books", verifyToken, authorizeRoles("librarian"), async (req, res) => {
+    try {
+        const { title, quantity, author, publish_date, image, about } = req.body;
+        const cleanedBook = cleanBookInput(req.body);
+
+        const result = await pool.query(
+            `INSERT INTO books 
+            (title, quantity, author, publish_date, image, about)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING *`,
+            [
+                cleanedBook.title,
+                cleanedBook.quantity,
+                cleanedBook.author,
+                cleanedBook.publish_date,
+                cleanedBook.image,
+                cleanedBook.about
+            ]
+);
+
+        res.status(201).json(result.rows[0]);
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+app.put("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { title, quantity, author, publish_date, image, about } = req.body;
+        const cleanedBook = cleanBookInput(req.body);
+        
+        const result = await pool.query(
+            `UPDATE books
+             SET title = $1,
+                 quantity = $2,
+                 author = $3,
+                 publish_date = $4,
+                 image = $5,
+                 about = $6
+             WHERE id = $7
+             RETURNING *`,
+            [
+                cleanedBook.title,
+                cleanedBook.quantity,
+                cleanedBook.author,
+                cleanedBook.publish_date,
+                cleanedBook.image,
+                cleanedBook.about,
+                id
+            ]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "Book not found" });
+        }
+
+        res.json(result.rows[0]);
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+app.delete("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const result = await pool.query(
+            "DELETE FROM books WHERE id = $1 RETURNING *",
+            [id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "Book not found" });
+        }
+
+        res.json({ message: "Book deleted" });
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
 });
 
 //start server
 app.listen(port, () => {
     console.log('Server is running on http://localhost:3000');
 });
+
+
+function cleanBookInput(book) {
+    return {
+        title: validator.escape(book.title || "").trim(),
+        quantity: Number(book.quantity),
+        author: validator.escape(book.author || "").trim(),
+        publish_date: book.publish_date || null,
+        image: book.image || "",
+        about: validator.escape(book.about || "").trim()
+    };
+}
+
+function cleanImagePath(image) {
+    if (!image) return "";
+
+    const trimmedImage = image.trim();
+
+    const isLocalImage = trimmedImage.startsWith("/images/");
+    const isHttpsImage = trimmedImage.startsWith("https://");
+
+    if (!isLocalImage && !isHttpsImage) {
+        return "";
+    }
+
+    return trimmedImage;
+}
+
+function validateBookInput(book) {
+    const quantity = Number(book.quantity);
+
+    if (!book.title || book.title.trim() === "") {
+        return "Book title is required";
+    }
+
+    if (!book.author || book.author.trim() === "") {
+        return "Book author is required";
+    }
+
+    if (!Number.isInteger(quantity) || quantity < 0) {
+        return "Book quantity must be a whole number greater than or equal to 0";
+    }
+
+    return null;
+}
