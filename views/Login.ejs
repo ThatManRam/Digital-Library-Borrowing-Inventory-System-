@@ -98,17 +98,18 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
 
     const data = await res.json();
 
-    if (data.token) {
-        // store JWT
-        localStorage.setItem("token", data.token);
-
-        // redirect to base page
-        window.location.href = "/Base";
+    if (res.ok) {
+        if (data.role === "librarian") {
+            window.location.href = "/Librarian";
+        } else if (data.role === "user") {
+            window.location.href = "/Library";
+        } else {
+            alert("Unknown role: " + data.role);
+        }
     } else {
-        alert("Login failed");
+        alert(data.message || "Login failed");
     }
 });
 </script>
-
 </body>
 </html>
