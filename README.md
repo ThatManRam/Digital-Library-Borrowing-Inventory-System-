@@ -83,7 +83,6 @@ CREATE TABLE books (
         CHECK (char_length(trim(title)) >= 1),
     quantity INTEGER NOT NULL DEFAULT 0
         CHECK (quantity >= 0 AND quantity <= 10000),
-
     author VARCHAR(255) NOT NULL
         CHECK (char_length(trim(author)) >= 1),
     category VARCHAR(255) NOT NULL
@@ -110,7 +109,6 @@ CREATE TABLE books (
     about TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
 CREATE TABLE user_logs (
     id SERIAL PRIMARY KEY,
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -127,7 +125,6 @@ CREATE TABLE user_logs (
     description TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
 CREATE TABLE book_logs (
     id SERIAL PRIMARY KEY,
     book_id INTEGER,
