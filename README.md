@@ -67,35 +67,86 @@ Never commit your `.env` file to GitHub. Add it to your `.gitignore` to keep sen
 
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,
-    username VARCHAR(100) NOT NULL,
+    username VARCHAR(100) NOT NULL
+        CHECK (char_length(trim(username)) >= 3),
     email VARCHAR(255) UNIQUE NOT NULL,
     password TEXT NOT NULL,
-    role VARCHAR(20) NOT NULL DEFAULT 'user',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    role VARCHAR(20) NOT NULL DEFAULT 'user'
+        CHECK (role IN ('user', 'librarian', 'admin')),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
 CREATE TABLE books (
     id SERIAL PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    quantity INTEGER NOT NULL DEFAULT 0,
-    author VARCHAR(255) NOT NULL,
+    title VARCHAR(255) NOT NULL
+        CHECK (char_length(trim(title)) >= 1),
+    quantity INTEGER NOT NULL DEFAULT 0
+        CHECK (quantity >= 0 AND quantity <= 10000),
+    author VARCHAR(255) NOT NULL
+        CHECK (char_length(trim(author)) >= 1),
+    category VARCHAR(255) NOT NULL
+        CHECK (category IN (
+            'Fiction',
+            'Nonfiction',
+            'Science',
+            'History',
+            'Technology',
+            'Biography',
+            'Mystery',
+            'Fantasy',
+            'Education'
+        )),
     publish_date DATE,
-    image TEXT,
+    image TEXT
+        CHECK (
+            image IS NULL
+            OR image = ''
+            OR image LIKE '/images/%'
+            OR image LIKE 'https://%'
+        ),
     about TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
 CREATE TABLE user_logs (
     id SERIAL PRIMARY KEY,
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     action VARCHAR(100) NOT NULL,
     description TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE book_logs (
+    id SERIAL PRIMARY KEY,
+    book_id INTEGER,
+    book_title VARCHAR(255),
+    action VARCHAR(50) NOT NULL,
+    changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    changed_by_username VARCHAR(255),
+    old_data JSONB,
+    new_data JSONB,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (
+        action <> 'ADDED'
+        OR new_data IS NOT NULL
+    ),
+    CHECK (
+        action <> 'DELETED'
+        OR old_data IS NOT NULL
+    ),
+    CHECK (
+        action <> 'EDITED'
+        OR (old_data IS NOT NULL AND new_data IS NOT NULL)
+    )
 );
 
 
 ---
 
+
+### ⚙️ Creating a Librarian
+UPDATE users
+SET role = 'librarian'
+WHERE email = 'librarian@example.com';
+
+---
 ## ▶️ Running the Application
 
 Start the development server with:
