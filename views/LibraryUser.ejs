@@ -100,6 +100,15 @@
 
         .book-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
 
+        .book-image {
+            width: 100%;
+            height: 220px;
+            object-fit: cover;
+            border-radius: 10px;
+            margin-bottom: 1rem;
+            background-color: #e2e8f0;
+        }
+
         .book-title { font-size: 1.2rem; font-weight: bold; margin-bottom: 0.5rem; color: var(--primary-blue); }
         .book-author { color: #4a5568; margin-bottom: 1rem; font-style: italic; }
         
@@ -119,8 +128,10 @@
         }
         .status-available { background: #c6f6d5; color: #22543d; }
         .status-low { background: #feebc8; color: #744210; }
+        .status-out { background: #fed7d7; color: #822727; }
 
-        .checkout-btn {
+        .checkout-btn,
+        .return-btn {
             background-color: var(--primary-blue);
             color: white;
             border: none;
@@ -132,6 +143,94 @@
         }
 
         .checkout-btn:hover { background-color: #2c5282; }
+        .return-btn { background-color: #2f855a; }
+        .return-btn:hover { background-color: #276749; }
+
+        .checkout-btn:disabled {
+            background-color: #a0aec0;
+            cursor: not-allowed;
+        }
+
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .history-item {
+            background: var(--white);
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 1rem;
+            display: flex;
+            justify-content: space-between;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        .small-text {
+            color: #718096;
+            font-size: 0.9rem;
+        }
+
+        .card-actions {
+            display: flex;
+            gap: 0.75rem;
+        }
+
+        .card-actions button {
+            flex: 1;
+        }
+
+        .details-btn {
+            background-color: var(--white);
+            color: var(--primary-blue);
+            border: 1px solid var(--primary-blue);
+            padding: 0.8rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .details-btn:hover {
+            background-color: #ebf4ff;
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(26, 54, 93, 0.55);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            z-index: 20;
+        }
+
+        .modal {
+            background: var(--white);
+            border-radius: 10px;
+            width: min(560px, 100%);
+            padding: 1.5rem;
+            box-shadow: 0 20px 35px rgba(0,0,0,0.2);
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .close-modal-btn {
+            background: transparent;
+            border: none;
+            color: var(--primary-blue);
+            cursor: pointer;
+            font-size: 1.25rem;
+        }
 
         .logout-btn {
             background: transparent;
@@ -146,10 +245,10 @@
 <body>
 
 <header>
-    <div class="logo"><i class="fas fa-book-reader"></i> UniLibrary</div>
+    <div class="logo"><i class="fas fa-book-reader"></i> <%= username %></div>
     <div class="search-container">
         <i class="fas fa-search"></i>
-        <input type="text" placeholder="Search by title, author, or ISBN...">
+        <input id="searchInput" type="text" placeholder="Search by title, author, or ISBN..." oninput="filterBooks()">
     </div>
     <button class="logout-btn" onclick="logout()">Logout</button>
 </header>
@@ -158,74 +257,408 @@
     <aside>
         <div class="nav-group">
             <h4>Explore</h4>
-            <a href="#" class="nav-item active"><i class="fas fa-th-large"></i> All Books</a>
-            <a href="#" class="nav-item"><i class="fas fa-fire"></i> Popular</a>
-            <a href="#" class="nav-item"><i class="fas fa-clock"></i> New Arrivals</a>
+            <a class="nav-item active" id="catalogNav" onclick="showCatalog()"><i class="fas fa-th-large"></i> All Books</a>
+            <a class="nav-item" onclick="showCatalog()"><i class="fas fa-fire"></i> Popular</a>
+            <a class="nav-item" onclick="showCatalog()"><i class="fas fa-clock"></i> New Arrivals</a>
         </div>
         <div class="nav-group">
             <h4>My Library</h4>
-            <a href="#" class="nav-item"><i class="fas fa-bookmark"></i> My Borrowed</a>
-            <a href="#" class="nav-item"><i class="fas fa-history"></i> History</a>
+            <a class="nav-item" id="borrowedNav" onclick="showBorrowed()"><i class="fas fa-bookmark"></i> My Borrowed</a>
+            <a class="nav-item" id="historyNav" onclick="showHistory()"><i class="fas fa-history"></i> History</a>
         </div>
     </aside>
 
     <main>
-        <div class="catalog-header">
-            <h2>Bookshelf Catalog</h2>
-            <p id="book-count">Showing all available books</p>
-        </div>
+        <section id="catalog-section">
+            <div class="catalog-header">
+                <h2>Bookshelf Catalog</h2>
+                <p id="book-count">Showing all available books</p>
+            </div>
 
-        <div id="catalog" class="book-grid">
-            <p>Loading the collection...</p>
-        </div>
+            <div id="catalog" class="book-grid">
+                <p>Loading the collection...</p>
+            </div>
+        </section>
+
+        <section id="borrowed-section" style="display: none;">
+            <div class="catalog-header">
+                <h2>My Borrowed Books</h2>
+                <p id="borrowed-count">Books currently checked out</p>
+            </div>
+
+            <div id="borrowed-list" class="book-grid">
+                <p>Loading borrowed books...</p>
+            </div>
+        </section>
+
+        <section id="history-section" style="display: none;">
+            <div class="catalog-header">
+                <h2>Borrowing History</h2>
+                <p id="history-count">Previously borrowed books</p>
+            </div>
+
+            <div id="history-list" class="history-list">
+                <p>Loading history...</p>
+            </div>
+        </section>
     </main>
 </div>
 
+<div class="modal-backdrop" id="bookModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+        <div class="modal-header">
+            <div>
+                <h2 id="modalTitle">Book Details</h2>
+                <p id="modalAuthor" class="small-text"></p>
+            </div>
+            <button class="close-modal-btn" type="button" onclick="closeBookModal()" aria-label="Close details">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <p id="modalAbout"></p>
+    </div>
+</div>
+
 <script>
+    let allBooks = [];
+    let allBorrowings = [];
+
     async function fetchBooks() {
         try {
             const response = await fetch('/api/books');
+            if (!response.ok) {
+                throw new Error("Failed to fetch books");
+            }
             const books = await response.json();
-            const catalog = document.getElementById('catalog');
-            catalog.innerHTML = '';
-
-            books.forEach(book => {
-                const isLow = book.available_copies < 3;
-                const card = `
-                    <div class="book-card">
-                        <div>
-                            <div class="book-title">${book.title}</div>
-                            <div class="book-author">by ${book.author}</div>
-                            <div class="availability">
-                                <span class="status-pill ${isLow ? 'status-low' : 'status-available'}">
-                                    ${isLow ? 'Low Stock' : 'In Stock'}
-                                </span>
-                                <span>${book.available_copies} copies left</span>
-                            </div>
-                        </div>
-                        <button class="checkout-btn" onclick="checkoutBook(${book.id})">
-                            Reserve Book
-                        </button>
-                    </div>
-                `;
-                catalog.innerHTML += card;
-            });
+            allBooks = books;
+            renderCatalog(books);
         } catch (error) {
             console.error('Fetch error:', error);
             document.getElementById('catalog').innerHTML = '<p>Error loading catalog. Please try again later.</p>';
         }
     }
 
-    function logout() {
-        window.location.href = '/Logout';
+    async function fetchBorrowings() {
+        try {
+            const response = await fetch('/api/my-history');
+            if (!response.ok) {
+                throw new Error("Failed to fetch borrowings");
+            }
+
+            allBorrowings = await response.json();
+            renderBorrowed(allBorrowings.filter(isActiveBorrowing));
+            renderHistory(allBorrowings);
+        } catch (error) {
+            console.error('Borrowing fetch error:', error);
+            document.getElementById('borrowed-list').innerHTML = '<p>Error loading borrowed books.</p>';
+            document.getElementById('history-list').innerHTML = '<p>Error loading history.</p>';
+        }
     }
 
-    async function checkoutBook(id) {
-        alert("Checkout feature coming soon! Book ID: " + id);
+    function renderCatalog(books) {
+        const catalog = document.getElementById('catalog');
+        const bookCount = document.getElementById('book-count');
+        catalog.innerHTML = '';
+
+        if (books.length === 0) {
+            catalog.innerHTML = '<p>No books found.</p>';
+            bookCount.textContent = 'No books available';
+            return;
+        }
+
+        bookCount.textContent = `Showing ${books.length} book(s)`;
+
+        books.forEach(book => {
+            const quantity = Number(book.quantity);
+            const isOut = quantity <= 0;
+            const isLow = quantity > 0 && quantity < 3;
+            const alreadyBorrowed = allBorrowings.some(borrowing => borrowing.book_id === book.id && isActiveBorrowing(borrowing));
+
+            const card = document.createElement('div');
+            card.className = 'book-card';
+
+            const content = document.createElement('div');
+            appendBookImage(content, book);
+
+            const title = document.createElement('div');
+            title.className = 'book-title';
+            title.textContent = book.title;
+
+            const author = document.createElement('div');
+            author.className = 'book-author';
+            author.textContent = `by ${book.author}`;
+
+            const availability = document.createElement('div');
+            availability.className = 'availability';
+
+            const status = document.createElement('span');
+            status.className = `status-pill ${isOut ? 'status-out' : isLow ? 'status-low' : 'status-available'}`;
+            status.textContent = isOut ? 'Out' : isLow ? 'Low Stock' : 'In Stock';
+
+            const count = document.createElement('span');
+            count.textContent = `${quantity} copies left`;
+
+            availability.appendChild(status);
+            availability.appendChild(count);
+
+            content.appendChild(title);
+            content.appendChild(author);
+            content.appendChild(availability);
+
+            const button = document.createElement('button');
+            button.className = 'checkout-btn';
+            button.textContent = alreadyBorrowed ? 'Already Borrowed' : isOut ? 'Unavailable' : 'Borrow Book';
+            button.disabled = alreadyBorrowed || isOut;
+            button.addEventListener('click', () => borrowBook(book.id));
+
+            const detailsButton = document.createElement('button');
+            detailsButton.className = 'details-btn';
+            detailsButton.type = 'button';
+            detailsButton.textContent = 'Details';
+            detailsButton.addEventListener('click', () => showBookDetails(book.id));
+
+            const actions = document.createElement('div');
+            actions.className = 'card-actions';
+            actions.appendChild(detailsButton);
+            actions.appendChild(button);
+
+            card.appendChild(content);
+            card.appendChild(actions);
+            catalog.appendChild(card);
+        });
+    }
+
+    function renderBorrowed(borrowedBooks) {
+        const borrowedList = document.getElementById('borrowed-list');
+        const borrowedCount = document.getElementById('borrowed-count');
+        borrowedList.innerHTML = '';
+
+        if (borrowedBooks.length === 0) {
+            borrowedList.innerHTML = '<p>You have no borrowed books right now.</p>';
+            borrowedCount.textContent = 'No books currently checked out';
+            return;
+        }
+
+        borrowedCount.textContent = `${borrowedBooks.length} active borrowed book(s)`;
+
+        borrowedBooks.forEach(borrowing => {
+            const card = document.createElement('div');
+            card.className = 'book-card';
+
+            const content = document.createElement('div');
+            appendBookImage(content, borrowing);
+
+            const title = document.createElement('div');
+            title.className = 'book-title';
+            title.textContent = borrowing.title;
+
+            const author = document.createElement('div');
+            author.className = 'book-author';
+            author.textContent = `by ${borrowing.author}`;
+
+            const borrowedAt = document.createElement('p');
+            borrowedAt.className = 'small-text';
+            borrowedAt.textContent = `Borrowed: ${formatDate(borrowing.borrowed_at)}`;
+
+            content.appendChild(title);
+            content.appendChild(author);
+            content.appendChild(borrowedAt);
+
+            const button = document.createElement('button');
+            button.className = 'return-btn';
+            button.textContent = 'Return Book';
+            button.addEventListener('click', () => returnBook(borrowing));
+
+            card.appendChild(content);
+            card.appendChild(button);
+            borrowedList.appendChild(card);
+        });
+    }
+
+    function renderHistory(borrowings) {
+        const historyList = document.getElementById('history-list');
+        const historyCount = document.getElementById('history-count');
+        historyList.innerHTML = '';
+
+        if (borrowings.length === 0) {
+            historyList.innerHTML = '<p>No borrowing history yet.</p>';
+            historyCount.textContent = 'No previous borrowing activity';
+            return;
+        }
+
+        historyCount.textContent = `${borrowings.length} borrowing record(s)`;
+
+        borrowings.forEach(borrowing => {
+            const item = document.createElement('div');
+            item.className = 'history-item';
+
+            const info = document.createElement('div');
+
+            const title = document.createElement('strong');
+            title.textContent = borrowing.title;
+
+            const author = document.createElement('p');
+            author.textContent = `Author: ${borrowing.author}`;
+
+            const dates = document.createElement('p');
+            dates.className = 'small-text';
+            dates.textContent = `Borrowed: ${formatDate(borrowing.borrowed_at)} | Returned: ${borrowing.returned_at ? formatDate(borrowing.returned_at) : 'Not returned yet'}`;
+
+            info.appendChild(title);
+            info.appendChild(author);
+            info.appendChild(dates);
+
+            const status = document.createElement('span');
+            status.className = `status-pill ${isActiveBorrowing(borrowing) ? 'status-low' : 'status-available'}`;
+            status.textContent = isActiveBorrowing(borrowing) ? 'Borrowed' : 'Returned';
+
+            item.appendChild(info);
+            item.appendChild(status);
+            historyList.appendChild(item);
+        });
+    }
+
+    function appendBookImage(parent, book) {
+        if (book.image) {
+            const img = document.createElement('img');
+            img.className = 'book-image';
+            img.src = book.image;
+            img.alt = book.title || 'Book cover';
+            parent.appendChild(img);
+            return;
+        }
+
+        const placeholder = document.createElement('div');
+        placeholder.className = 'book-image';
+        parent.appendChild(placeholder);
+    }
+
+    function logout() {
+        window.location.href = '/logout';
+    }
+
+    async function borrowBook(id) {
+        try {
+            const response = await fetch(`/api/books/${id}/borrow`, {
+                method: 'POST'
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                alert(data.message || 'Could not borrow book.');
+                return;
+            }
+
+            await refreshLibrary();
+        } catch (error) {
+            console.error(error);
+            alert('Could not borrow book.');
+        }
+    }
+
+    async function returnBook(borrowing) {
+        try {
+            const response = await fetch('/api/books/return', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    borrowing_id: borrowing.id,
+                    book_id: borrowing.book_id
+                })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                alert(data.message || 'Could not return book.');
+                return;
+            }
+
+            await refreshLibrary();
+        } catch (error) {
+            console.error(error);
+            alert('Could not return book.');
+        }
+    }
+
+    async function showBookDetails(id) {
+        try {
+            const response = await fetch(`/api/books/${id}`);
+            const book = await response.json();
+
+            if (!response.ok) {
+                alert(book.message || 'Could not load book details.');
+                return;
+            }
+
+            document.getElementById('modalTitle').textContent = book.title;
+            document.getElementById('modalAuthor').textContent = book.author ? `by ${book.author}` : '';
+            document.getElementById('modalAbout').textContent = book.about || 'No description has been added for this book yet.';
+            document.getElementById('bookModal').style.display = 'flex';
+        } catch (error) {
+            console.error(error);
+            alert('Could not load book details.');
+        }
+    }
+
+    function closeBookModal() {
+        document.getElementById('bookModal').style.display = 'none';
+    }
+
+    async function refreshLibrary() {
+        await fetchBorrowings();
+        await fetchBooks();
+    }
+
+    function filterBooks() {
+        const searchValue = document.getElementById('searchInput').value.toLowerCase();
+        const filteredBooks = allBooks.filter(book => {
+            return (
+                book.title.toLowerCase().includes(searchValue) ||
+                book.author.toLowerCase().includes(searchValue)
+            );
+        });
+
+        renderCatalog(filteredBooks);
+    }
+
+    function showCatalog() {
+        setActiveView('catalog');
+    }
+
+    function showBorrowed() {
+        setActiveView('borrowed');
+        fetchBorrowings();
+    }
+
+    function showHistory() {
+        setActiveView('history');
+        fetchBorrowings();
+    }
+
+    function setActiveView(view) {
+        document.getElementById('catalog-section').style.display = view === 'catalog' ? 'block' : 'none';
+        document.getElementById('borrowed-section').style.display = view === 'borrowed' ? 'block' : 'none';
+        document.getElementById('history-section').style.display = view === 'history' ? 'block' : 'none';
+
+        document.getElementById('catalogNav').classList.toggle('active', view === 'catalog');
+        document.getElementById('borrowedNav').classList.toggle('active', view === 'borrowed');
+        document.getElementById('historyNav').classList.toggle('active', view === 'history');
+    }
+
+    function formatDate(dateValue) {
+        return new Date(dateValue).toLocaleDateString();
+    }
+
+    function isActiveBorrowing(borrowing) {
+        return !borrowing.returned_at && borrowing.status !== 'RETURNED';
     }
 
     // Load catalog on page start
-    fetchBooks();
+    refreshLibrary();
 </script>
 
 </body>
