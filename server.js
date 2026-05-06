@@ -44,11 +44,13 @@ app.get('/Librarian', verifyToken, authorizeRoles("librarian"), (req, res) => {
     });
 });
 
+//This will reference the Login page
 app.get('/Login',(req, res)=> {
     res.render("Login.ejs")
 });
 
-app.post("/Login", async (req, res) => {
+//This will post data sent from them to you- > they send their user name and password from the client to the server
+ app.post("/Login", async (req, res) => {
     try {
         const { email, password } = req.body;
 
@@ -81,10 +83,11 @@ app.post("/Login", async (req, res) => {
         );
 
         res.cookie("token", token, {
-            httpOnly: true,
-            sameSite: "strict",
-            maxAge: 12 * 60 * 60 * 1000
-        });
+         httpOnly: true,
+         sameSite: "lax",   // CHANGE THIS
+         secure: false,     // ONLY if not HTTPS
+        maxAge: 12 * 60 * 60 * 1000
+});
 
         res.json({
             role: user.role
@@ -190,9 +193,16 @@ app.get("/api/books", verifyToken, async (req, res) => {
 
 app.post("/api/books", verifyToken, authorizeRoles("librarian"), async (req, res) => {
     try {
-        const { title, quantity, author, publish_date, image, about } = req.body;
+        // 1. Validate the input first (Checks if title/author are empty)
+        const validationError = validateBookInput(req.body);
+        if (validationError) {
+            return res.status(400).json({ message: validationError });
+        }
+
+        // 2. Clean the input (Escapes HTML and ensures numbers are numbers)
         const cleanedBook = cleanBookInput(req.body);
 
+        // 3. Insert into Database
         const result = await pool.query(
             `INSERT INTO books 
             (title, quantity, author, publish_date, image, about)
@@ -206,7 +216,7 @@ app.post("/api/books", verifyToken, authorizeRoles("librarian"), async (req, res
                 cleanedBook.image,
                 cleanedBook.about
             ]
-);
+        );
 
         res.status(201).json(result.rows[0]);
 
@@ -269,6 +279,96 @@ app.delete("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (re
         }
 
         res.json({ message: "Book deleted" });
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+// Checkout a book
+app.post("/api/checkout/:id", verifyToken, authorizeRoles("user"), async (req, res) => {
+    const client = await pool.connect();
+
+    try {
+        await client.query("BEGIN");
+
+        const userId = req.user.userId;
+        const bookId = req.params.id;
+
+        // 1. Get the book
+        const bookResult = await client.query(
+            "SELECT * FROM books WHERE id = $1",
+            [bookId]
+        );
+
+        const book = bookResult.rows[0];
+
+        if (!book) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ message: "Book not found" });
+        }
+
+        if (book.quantity <= 0) {
+            await client.query("ROLLBACK");
+            return res.status(400).json({ message: "No copies available" });
+        }
+
+        // 2. Reduce book quantity
+        await client.query(
+            "UPDATE books SET quantity = quantity - 1 WHERE id = $1",
+            [bookId]
+        );
+
+        // 3. Check if user already borrowed this book
+        const existing = await client.query(
+            "SELECT * FROM borrowed_books WHERE user_id = $1 AND book_id = $2",
+            [userId, bookId]
+        );
+
+        if (existing.rows.length > 0) {
+            await client.query(
+                "UPDATE borrowed_books SET quantity = quantity + 1 WHERE user_id = $1 AND book_id = $2",
+                [userId, bookId]
+            );
+        } else {
+            await client.query(
+                "INSERT INTO borrowed_books (user_id, book_id, quantity) VALUES ($1, $2, 1)",
+                [userId, bookId]
+            );
+        }
+
+        await client.query("COMMIT");
+
+        res.json({ message: "Book borrowed successfully" });
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+
+    } finally {
+        client.release();
+    }
+});
+
+// Get user's checked out books
+app.get("/api/mybooks", verifyToken, authorizeRoles("user"), async (req, res) => {
+    try {
+        const userId = req.user.userId;
+
+        const result = await pool.query(`
+            SELECT 
+                b.id,
+                b.title,
+                b.author,
+                bb.quantity
+            FROM borrowed_books bb
+            JOIN books b ON bb.book_id = b.id
+            WHERE bb.user_id = $1
+        `, [userId]);
+
+        res.json(result.rows);
 
     } catch (error) {
         console.error(error.message);
