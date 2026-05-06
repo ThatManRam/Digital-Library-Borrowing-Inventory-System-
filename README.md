@@ -93,7 +93,13 @@ CREATE TABLE user_logs (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-
+CREATE TABLE IF NOT EXISTS borrowed_books (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    book_id INTEGER REFERENCES books(id) ON DELETE CASCADE,
+    quantity INTEGER DEFAULT 1,
+    borrowed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 ---
 
 ## ▶️ Running the Application
