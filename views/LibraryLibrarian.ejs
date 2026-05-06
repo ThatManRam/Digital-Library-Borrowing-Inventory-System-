@@ -228,6 +228,12 @@
             border-radius: 8px;
             font-size: 1rem;
         }
+        .book-form select {
+            padding: 0.7rem;
+            border: 1px solid #cbd5e0;
+            border-radius: 8px;
+            font-size: 1rem;
+        }
 
         .save-btn {
             background-color: var(--primary-blue);
@@ -335,9 +341,10 @@
                 <i class="fas fa-certificate"></i> Book Editor
             </a>
 
-            <a class="nav-item">
-                <i class="fas fa-history"></i> History
+            <a class="nav-item" id="logsNav" onclick="showChangeLogs()">
+                <i class="fas fa-history"></i> Show Change Logs
             </a>
+
         </div>
     </aside>
 
@@ -373,6 +380,19 @@
 
                 <label>Publish Date</label>
                 <input type="date" id="bookPublishDate">
+                <label>Category</label>
+                <select id="bookCategory" required>
+                <option value="">Select a category</option>
+                <option value="Fiction">Fiction</option>
+                <option value="Nonfiction">Nonfiction</option>
+                <option value="Science">Science</option>
+                <option value="History">History</option>
+                <option value="Technology">Technology</option>
+                <option value="Biography">Biography</option>
+                <option value="Mystery">Mystery</option>
+                <option value="Fantasy">Fantasy</option>
+                <option value="Education">Education</option>
+                </select>
 
                 <label>Image Path or URL</label>
                 <input type="text" id="bookImage" placeholder="/images/book-cover.jpg">
@@ -390,6 +410,17 @@
                 <p>Loading books...</p>
             </div>
         </section>
+
+        <section id="change-logs-section" style="display: none;">
+            <div class="catalog-header">
+            <h2>Book Change Logs</h2>
+            <p>Recent changes made by librarians</p>
+        </div>
+
+        <div id="change-logs-list" class="editor-list">
+            <p>Loading logs...</p>
+        </div>
+</section>
     </main>
 </div>
 
@@ -461,6 +492,10 @@
         author.className = "book-author";
         author.textContent = `by ${book.author}`;
 
+        const category = document.createElement("p");
+        category.className = "small-text";
+        category.textContent = `Category: ${book.category}`;
+
         const about = document.createElement("p");
         about.textContent = book.about || "";
 
@@ -483,6 +518,7 @@
 
         content.appendChild(title);
         content.appendChild(author);
+        content.appendChild(category);
         content.appendChild(about);
         content.appendChild(availability);
         content.appendChild(published);
@@ -515,11 +551,15 @@
         const author = document.createElement("p");
         author.textContent = `Author: ${book.author}`;
 
+        const category = document.createElement("p");
+        category.textContent = `Category: ${book.category}`;
+        
         const quantity = document.createElement("p");
         quantity.textContent = `Quantity: ${book.quantity}`;
 
         info.appendChild(title);
         info.appendChild(author);
+        info.appendChild(category)
         info.appendChild(quantity);
 
         const actions = document.createElement("div");
@@ -549,25 +589,29 @@
     });
 }
 
-    function showBookEditor() {
-        document.getElementById('catalog-section').style.display = 'none';
-        document.getElementById('book-editor-section').style.display = 'block';
+function showBookEditor() {
+    document.getElementById('catalog-section').style.display = 'none';
+    document.getElementById('book-editor-section').style.display = 'block';
+    document.getElementById('change-logs-section').style.display = 'none';
 
-        document.getElementById('catalogNav').classList.remove('active');
-        document.getElementById('editorNav').classList.add('active');
+    document.getElementById('catalogNav').classList.remove('active');
+    document.getElementById('logsNav').classList.remove('active');
+    document.getElementById('editorNav').classList.add('active');
 
-        fetchBooks();
-    }
+    fetchBooks();
+}
 
-    function showCatalog() {
-        document.getElementById('book-editor-section').style.display = 'none';
-        document.getElementById('catalog-section').style.display = 'block';
+function showCatalog() {
+    document.getElementById('book-editor-section').style.display = 'none';
+    document.getElementById('change-logs-section').style.display = 'none';
+    document.getElementById('catalog-section').style.display = 'block';
 
-        document.getElementById('editorNav').classList.remove('active');
-        document.getElementById('catalogNav').classList.add('active');
+    document.getElementById('editorNav').classList.remove('active');
+    document.getElementById('logsNav').classList.remove('active');
+    document.getElementById('catalogNav').classList.add('active');
 
-        fetchBooks();
-    }
+    fetchBooks();
+}
 
     document.getElementById("bookForm").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -578,6 +622,7 @@
             title: document.getElementById("bookTitle").value,
             quantity: Number(document.getElementById("bookQuantity").value),
             author: document.getElementById("bookAuthor").value,
+            category: document.getElementById("bookCategory").value,
             publish_date: document.getElementById("bookPublishDate").value,
             image: document.getElementById("bookImage").value,
             about: document.getElementById("bookAbout").value
@@ -619,6 +664,7 @@
     document.getElementById("bookTitle").value = book.title;
     document.getElementById("bookQuantity").value = book.quantity;
     document.getElementById("bookAuthor").value = book.author;
+    document.getElementById("bookCategory").value = book.category || "";
 
     if (book.publish_date) {
         document.getElementById("bookPublishDate").value = book.publish_date.split("T")[0];
@@ -681,6 +727,84 @@
     }
 
     fetchBooks();
+
+
+   async function fetchBookLogs() {
+    try {
+        const response = await fetch("/api/book-logs");
+
+        if (!response.ok) {
+            throw new Error("Failed to fetch logs");
+        }
+
+        const logs = await response.json();
+        renderBookLogs(logs);
+
+    } catch (error) {
+        console.error(error);
+        document.getElementById("change-logs-list").innerHTML = "<p>Error loading logs.</p>";
+    }
+}
+
+function renderBookLogs(logs) {
+    const logsList = document.getElementById("change-logs-list");
+    logsList.innerHTML = "";
+
+    if (logs.length === 0) {
+        const emptyMessage = document.createElement("p");
+        emptyMessage.textContent = "No book changes have been logged yet.";
+        logsList.appendChild(emptyMessage);
+        return;
+    }
+
+    logs.forEach(log => {
+        const logCard = document.createElement("div");
+        logCard.className = "editor-book";
+
+        const info = document.createElement("div");
+
+        const title = document.createElement("strong");
+        title.textContent = `${log.action}: ${log.book_title || "Unknown Book"}`;
+
+        const user = document.createElement("p");
+        user.textContent = `Changed by: ${log.changed_by_username || "Unknown"}`;
+
+        const date = document.createElement("p");
+        date.textContent = `Date: ${new Date(log.created_at).toLocaleString()}`;
+
+        const details = document.createElement("p");
+
+        if (log.action === "ADDED") {
+            details.textContent = "A new book was added to the catalog.";
+        } else if (log.action === "EDITED") {
+            details.textContent = "A book record was edited.";
+        } else if (log.action === "DELETED") {
+            details.textContent = "A book was deleted from the catalog.";
+        } else {
+            details.textContent = "Book change recorded.";
+        }
+
+        info.appendChild(title);
+        info.appendChild(user);
+        info.appendChild(date);
+        info.appendChild(details);
+
+        logCard.appendChild(info);
+        logsList.appendChild(logCard);
+    });
+}
+
+function showChangeLogs() {
+    document.getElementById("catalog-section").style.display = "none";
+    document.getElementById("book-editor-section").style.display = "none";
+    document.getElementById("change-logs-section").style.display = "block";
+
+    document.getElementById("catalogNav").classList.remove("active");
+    document.getElementById("editorNav").classList.remove("active");
+    document.getElementById("logsNav").classList.add("active");
+
+    fetchBookLogs();
+} 
 </script>
 
 </body>

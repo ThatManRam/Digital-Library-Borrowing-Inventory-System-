@@ -34,7 +34,10 @@ app.get('/',(req, res)=> {
 });
 
 app.get('/Library',verifyToken,authorizeRoles("user"),(req, res)=> {
-    res.render("LibraryUser.ejs")
+    res.render("LibraryUser.ejs", {
+        username: req.user.username
+
+    });
 
 });
 
@@ -177,13 +180,48 @@ app.get('/logout', (req, res) => {
     res.redirect('/Login');
 });
 
-app.get("/api/books", verifyToken, async (req, res) => {
+app.get("/api/books", verifyToken,authorizeRoles("librarian"), async (req, res) => {
     try {
         const result = await pool.query(
             "SELECT * FROM books ORDER BY id DESC"
         );
 
         res.json(result.rows);
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+app.get("/api/public-books", async (req, res) => {
+    try {
+        const result = await pool.query(
+            "SELECT id, title, quantity, author, publish_date, image, about FROM books ORDER BY id DESC"
+        );
+
+        res.json(result.rows);
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+app.get("/api/books/:id", verifyToken, async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const result = await pool.query(
+            "SELECT id, title, quantity, author, publish_date, image, about FROM books WHERE id = $1",
+            [id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "Book not found" });
+        }
+
+        res.json(result.rows[0]);
 
     } catch (error) {
         console.error(error.message);
@@ -205,21 +243,35 @@ app.post("/api/books", verifyToken, authorizeRoles("librarian"), async (req, res
         // 3. Insert into Database
         const result = await pool.query(
             `INSERT INTO books 
-            (title, quantity, author, publish_date, image, about)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            (title, quantity, author, category, publish_date, image, about)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             RETURNING *`,
             [
                 cleanedBook.title,
                 cleanedBook.quantity,
                 cleanedBook.author,
+                cleanedBook.category,
                 cleanedBook.publish_date,
                 cleanedBook.image,
                 cleanedBook.about
             ]
-        );
+);
+        const newBook = result.rows[0];
 
-        res.status(201).json(result.rows[0]);
+        await logBookChange({
+            bookId: newBook.id,
+            bookTitle: newBook.title,
+            action: "ADDED",
+            changedBy: req.user.userId,
+            changedByUsername: req.user.username,
+            oldData: null,
+            newData: newBook
+        });
 
+        res.status(201).json(newBook);
+
+
+        
     } catch (error) {
         console.error(error.message);
         res.status(500).json({ message: "Server Error" });
@@ -228,24 +280,42 @@ app.post("/api/books", verifyToken, authorizeRoles("librarian"), async (req, res
 
 app.put("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (req, res) => {
     try {
+        const validationError = validateBookInput(req.body);
+
+        if (validationError) {
+            return res.status(400).json({ message: validationError });
+        }
+
         const { id } = req.params;
-        const { title, quantity, author, publish_date, image, about } = req.body;
         const cleanedBook = cleanBookInput(req.body);
-        
+
+        const oldBookResult = await pool.query(
+            "SELECT * FROM books WHERE id = $1",
+            [id]
+        );
+
+        if (oldBookResult.rows.length === 0) {
+            return res.status(404).json({ message: "Book not found" });
+        }
+
+        const oldBook = oldBookResult.rows[0];
+
         const result = await pool.query(
             `UPDATE books
              SET title = $1,
                  quantity = $2,
                  author = $3,
-                 publish_date = $4,
-                 image = $5,
-                 about = $6
-             WHERE id = $7
+                 category = $4,
+                 publish_date = $5,
+                 image = $6,
+                 about = $7
+             WHERE id = $8
              RETURNING *`,
             [
                 cleanedBook.title,
                 cleanedBook.quantity,
                 cleanedBook.author,
+                cleanedBook.category,
                 cleanedBook.publish_date,
                 cleanedBook.image,
                 cleanedBook.about,
@@ -253,11 +323,19 @@ app.put("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (req, 
             ]
         );
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ message: "Book not found" });
-        }
+        const updatedBook = result.rows[0];
 
-        res.json(result.rows[0]);
+        await logBookChange({
+            bookId: updatedBook.id,
+            bookTitle: updatedBook.title,
+            action: "EDITED",
+            changedBy: req.user.userId,
+            changedByUsername: req.user.username,
+            oldData: oldBook,
+            newData: updatedBook
+        });
+
+        res.json(updatedBook);
 
     } catch (error) {
         console.error(error.message);
@@ -269,14 +347,33 @@ app.delete("/api/books/:id", verifyToken, authorizeRoles("librarian"), async (re
     try {
         const { id } = req.params;
 
-        const result = await pool.query(
+
+        const oldBookResult = await pool.query(
+            "SELECT * FROM books WHERE id = $1",
+            [id]
+        );
+
+        if (oldBookResult.rows.length === 0) {
+            return res.status(404).json({ message: "Book not found" });
+        }
+
+        const deletedBook = oldBookResult.rows[0];
+
+        await pool.query(
             "DELETE FROM books WHERE id = $1 RETURNING *",
             [id]
         );
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ message: "Book not found" });
-        }
+       
+        await logBookChange({
+            bookId: deletedBook.id,
+            bookTitle: deletedBook.title,
+            action: "DELETED",
+            changedBy: req.user.userId,
+            changedByUsername: req.user.username,
+            oldData: deletedBook,
+            newData: null
+        }); 
 
         res.json({ message: "Book deleted" });
 
@@ -376,23 +473,244 @@ app.get("/api/mybooks", verifyToken, authorizeRoles("user"), async (req, res) =>
     }
 });
 
-//start server
-app.listen(port, () => {
-    console.log('Server is running on http://localhost:3000');
+app.post("/api/books/:id/borrow", verifyToken, authorizeRoles("user"), async (req, res) => {
+    const client = await pool.connect();
+
+    try {
+        const { id } = req.params;
+
+        await client.query("BEGIN");
+
+        const bookResult = await client.query(
+            "SELECT * FROM books WHERE id = $1 FOR UPDATE",
+            [id]
+        );
+
+        const book = bookResult.rows[0];
+
+        if (!book) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ message: "Book not found" });
+        }
+
+        const activeBorrowing = await client.query(
+            `SELECT id
+             FROM borrowings
+             WHERE user_id = $1
+               AND book_id = $2
+               AND returned_at IS NULL
+               AND COALESCE(status, 'BORROWED') <> 'RETURNED'`,
+            [req.user.userId, id]
+        );
+
+        if (activeBorrowing.rows.length > 0) {
+            await client.query("ROLLBACK");
+            return res.status(400).json({ message: "You have already borrowed this book." });
+        }
+
+        if (Number(book.quantity) <= 0) {
+            await client.query("ROLLBACK");
+            return res.status(400).json({ message: "No copies are available to borrow." });
+        }
+
+        await client.query(
+            "UPDATE books SET quantity = quantity - 1 WHERE id = $1",
+            [id]
+        );
+
+        const borrowingResult = await client.query(
+            `INSERT INTO borrowings (user_id, book_id, status)
+             VALUES ($1, $2, 'BORROWED')
+             RETURNING *`,
+            [req.user.userId, id]
+        );
+
+        await logUserAction(
+            client,
+            req.user.userId,
+            "borrow_book",
+            `${req.user.username} borrowed ${book.title}`
+        );
+
+        await client.query("COMMIT");
+
+        res.status(201).json({
+            message: "Book borrowed successfully",
+            borrowing: borrowingResult.rows[0]
+        });
+    } catch (error) {
+        await client.query("ROLLBACK");
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    } finally {
+        client.release();
+    }
+});
+
+app.post("/api/books/return", verifyToken, authorizeRoles("user"), async (req, res) => {
+    const client = await pool.connect();
+
+    try {
+        const { book_id, borrowing_id } = req.body;
+
+        if (!book_id && !borrowing_id) {
+            return res.status(400).json({ message: "book_id or borrowing_id is required" });
+        }
+
+        await client.query("BEGIN");
+
+        const params = [req.user.userId];
+        let borrowingFilter = "";
+
+        if (borrowing_id) {
+            params.push(borrowing_id);
+            borrowingFilter = "AND borrowings.id = $2";
+        } else {
+            params.push(book_id);
+            borrowingFilter = "AND borrowings.book_id = $2";
+        }
+
+        const borrowingResult = await client.query(
+            `SELECT borrowings.*, books.title
+             FROM borrowings
+             JOIN books ON books.id = borrowings.book_id
+             WHERE borrowings.user_id = $1
+               ${borrowingFilter}
+               AND borrowings.returned_at IS NULL
+               AND COALESCE(borrowings.status, 'BORROWED') <> 'RETURNED'
+             ORDER BY borrowings.borrowed_at DESC
+             LIMIT 1
+             FOR UPDATE`,
+            params
+        );
+
+        const borrowing = borrowingResult.rows[0];
+
+        if (!borrowing) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ message: "Active borrowing record not found" });
+        }
+
+        await client.query(
+            "UPDATE books SET quantity = quantity + 1 WHERE id = $1",
+            [borrowing.book_id]
+        );
+
+        await client.query(
+            "UPDATE borrowings SET status = 'RETURNED', returned_at = CURRENT_TIMESTAMP WHERE id = $1",
+            [borrowing.id]
+        );
+
+        await logUserAction(
+            client,
+            req.user.userId,
+            "RETURN",
+            `${req.user.username} returned ${borrowing.title}`
+        );
+
+        await client.query("COMMIT");
+
+        res.json({ message: "Book returned successfully" });
+    } catch (error) {
+        await client.query("ROLLBACK");
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    } finally {
+        client.release();
+    }
+});
+
+app.put("/api/borrowings/:id/return", verifyToken, authorizeRoles("user"), async (req, res) => {
+    const client = await pool.connect();
+
+    try {
+        const { id } = req.params;
+
+        await client.query("BEGIN");
+
+        const borrowingResult = await client.query(
+            `SELECT borrowings.*, books.title
+             FROM borrowings
+             JOIN books ON books.id = borrowings.book_id
+             WHERE borrowings.id = $1 AND borrowings.user_id = $2
+             FOR UPDATE`,
+            [id, req.user.userId]
+        );
+
+        const borrowing = borrowingResult.rows[0];
+
+        if (!borrowing) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ message: "Borrowing record not found" });
+        }
+
+        if (borrowing.returned_at) {
+            await client.query("ROLLBACK");
+            return res.status(400).json({ message: "This book has already been returned." });
+        }
+
+        await client.query(
+            "UPDATE borrowings SET status = 'RETURNED', returned_at = CURRENT_TIMESTAMP WHERE id = $1",
+            [id]
+        );
+
+        await client.query(
+            "UPDATE books SET quantity = quantity + 1 WHERE id = $1",
+            [borrowing.book_id]
+        );
+
+        await logUserAction(
+            client,
+            req.user.userId,
+            "RETURN",
+            `${req.user.username} returned ${borrowing.title}`
+        );
+
+        await client.query("COMMIT");
+
+        res.json({ message: "Book returned successfully" });
+    } catch (error) {
+        await client.query("ROLLBACK");
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    } finally {
+        client.release();
+    }
 });
 
 
+app.get("/api/book-logs", verifyToken, authorizeRoles("librarian"), async (req, res) => {
+    try {
+        const result = await pool.query(
+            `SELECT *
+             FROM book_logs
+             ORDER BY created_at DESC`
+        );
+
+        res.json(result.rows);
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+
+
+//used to clean :)
 function cleanBookInput(book) {
     return {
         title: validator.escape(book.title || "").trim(),
-        quantity: Number(book.quantity),
+        quantity: parseInt(String(book.quantity).trim(), 10),
         author: validator.escape(book.author || "").trim(),
+        category: validator.escape(book.category || "").trim(),
         publish_date: book.publish_date || null,
-        image: book.image || "",
+        image: cleanImagePath(book.image),
         about: validator.escape(book.about || "").trim()
     };
 }
 
+//used to clean :)
 function cleanImagePath(image) {
     if (!image) return "";
 
@@ -408,8 +726,48 @@ function cleanImagePath(image) {
     return trimmedImage;
 }
 
+//This function is for the logging
+async function logBookChange({
+    bookId,
+    bookTitle,
+    action,
+    changedBy,
+    changedByUsername,
+    oldData = null,
+    newData = null
+}) {
+    await pool.query(
+        `INSERT INTO book_logs
+        (book_id, book_title, action, changed_by, changed_by_username, old_data, new_data)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+            bookId,
+            bookTitle,
+            action,
+            changedBy,
+            changedByUsername,
+            oldData,
+            newData
+        ]
+    );
+}
+
+const allowedCategories = [
+    "Fiction",
+    "Nonfiction",
+    "Science",
+    "History",
+    "Technology",
+    "Biography",
+    "Mystery",
+    "Fantasy",
+    "Education"
+];
+
+const MAX_BOOK_QUANTITY = 10000;
+
 function validateBookInput(book) {
-    const quantity = Number(book.quantity);
+    const quantityRaw = String(book.quantity).trim();
 
     if (!book.title || book.title.trim() === "") {
         return "Book title is required";
@@ -419,9 +777,172 @@ function validateBookInput(book) {
         return "Book author is required";
     }
 
-    if (!Number.isInteger(quantity) || quantity < 0) {
-        return "Book quantity must be a whole number greater than or equal to 0";
+    if (!book.category || book.category.trim() === "") {
+        return "Book category is required";
+    }
+
+    if (!allowedCategories.includes(book.category)) {
+        return "Invalid book category";
+    }
+
+    // Only allow normal whole numbers like 0, 1, 25, 100
+    // Blocks: -1, 1.5, 1e+45, abc, empty values
+    if (!/^\d+$/.test(quantityRaw)) {
+        return "Book quantity must be a whole number from 0 to 10000";
+    }
+
+    const quantity = Number(quantityRaw);
+
+    if (!Number.isSafeInteger(quantity)) {
+        return "Book quantity is too large";
+    }
+
+    if (quantity < 0 || quantity > MAX_BOOK_QUANTITY) {
+        return "Book quantity must be between 0 and 10000";
     }
 
     return null;
 }
+
+
+
+async function logUserAction(client, userId, action, description) {
+    try {
+        await client.query(
+            "INSERT INTO user_logs (user_id, action, description) VALUES ($1, $2, $3)",
+            [userId, action, description]
+        );
+    } catch (error) {
+        console.error("Failed to write user log:", error.message);
+        throw error;
+    }
+}
+
+Database_Creation().then(() => {
+    app.listen(port, () => {
+        console.log('Server is running on http://localhost:3000');
+    });
+})
+
+
+async function Database_Creation(){
+    try{
+        await pool.query(` CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username VARCHAR(100) NOT NULL
+                    CHECK (char_length(trim(username)) >= 3),
+                email VARCHAR(255) UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                role VARCHAR(20) NOT NULL DEFAULT 'user'
+                    CHECK (role IN ('user', 'librarian', 'admin')),
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS books (
+                id SERIAL PRIMARY KEY,
+                title VARCHAR(255) NOT NULL
+                    CHECK (char_length(trim(title)) >= 1),
+                quantity INTEGER NOT NULL DEFAULT 0
+                    CHECK (quantity >= 0 AND quantity <= 10000),
+                author VARCHAR(255) NOT NULL
+                    CHECK (char_length(trim(author)) >= 1),
+                category VARCHAR(255) NOT NULL
+                    CHECK (category IN (
+                        'Fiction',
+                        'Nonfiction',
+                        'Science',
+                        'History',
+                        'Technology',
+                        'Biography',
+                        'Mystery',
+                        'Fantasy',
+                        'Education'
+                    )),
+                publish_date DATE,
+                image TEXT
+                    CHECK (
+                        image IS NULL
+                        OR image = ''
+                        OR image LIKE '/images/%'
+                        OR image LIKE 'https://%'
+                    ),
+                about TEXT,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS user_logs (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                action VARCHAR(100) NOT NULL,
+                description TEXT,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS book_logs (
+                id SERIAL PRIMARY KEY,
+                book_id INTEGER,
+                book_title VARCHAR(255),
+                action VARCHAR(50) NOT NULL,
+                changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                changed_by_username VARCHAR(255),
+                old_data JSONB,
+                new_data JSONB,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                CHECK (
+                    action <> 'ADDED'
+                    OR new_data IS NOT NULL
+                ),
+
+                CHECK (
+                    action <> 'DELETED'
+                    OR old_data IS NOT NULL
+                ),
+
+                CHECK (
+                    action <> 'EDITED'
+                    OR (old_data IS NOT NULL AND new_data IS NOT NULL)
+                )
+            );
+
+            CREATE TABLE IF NOT EXISTS borrowings (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                borrowed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                returned_at TIMESTAMP,
+                status VARCHAR(20) NOT NULL DEFAULT 'BORROWED'
+                    CHECK (status IN ('BORROWED', 'RETURNED')),
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                CHECK (
+                    returned_at IS NULL
+                    OR returned_at >= borrowed_at
+                )
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+
+            CREATE INDEX IF NOT EXISTS idx_books_title ON books(title);
+            CREATE INDEX IF NOT EXISTS idx_books_author ON books(author);
+            CREATE INDEX IF NOT EXISTS idx_books_category ON books(category);
+
+            CREATE INDEX IF NOT EXISTS idx_user_logs_user_id ON user_logs(user_id);
+            CREATE INDEX IF NOT EXISTS idx_user_logs_created_at ON user_logs(created_at);
+
+            CREATE INDEX IF NOT EXISTS idx_book_logs_book_id ON book_logs(book_id);
+            CREATE INDEX IF NOT EXISTS idx_book_logs_action ON book_logs(action);
+            CREATE INDEX IF NOT EXISTS idx_book_logs_created_at ON book_logs(created_at);
+
+            CREATE INDEX IF NOT EXISTS idx_borrowings_user_id ON borrowings(user_id);
+            CREATE INDEX IF NOT EXISTS idx_borrowings_book_id ON borrowings(book_id);
+            CREATE INDEX IF NOT EXISTS idx_borrowings_status ON borrowings(status);`)
+        console.log("Database tables are ready");
+
+    } catch (error){
+        console.error("Database initialization failed", error.message);
+        process.exit(1);
+    }
+
+}
+
