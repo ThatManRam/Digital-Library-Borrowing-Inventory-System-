@@ -69,10 +69,8 @@ CREATE TABLE users (
     id SERIAL PRIMARY KEY,
     username VARCHAR(100) NOT NULL
         CHECK (char_length(trim(username)) >= 3),
-    email VARCHAR(255) UNIQUE NOT NULL
-        CHECK (email ~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$'),
-    password TEXT NOT NULL
-        CHECK (char_length(password) >= 20),
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password TEXT NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'user'
         CHECK (role IN ('user', 'librarian', 'admin')),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -97,8 +95,7 @@ CREATE TABLE books (
             'Fantasy',
             'Education'
         )),
-    publish_date DATE
-        CHECK (publish_date IS NULL OR publish_date <= CURRENT_DATE),
+    publish_date DATE,
     image TEXT
         CHECK (
             image IS NULL
@@ -112,16 +109,7 @@ CREATE TABLE books (
 CREATE TABLE user_logs (
     id SERIAL PRIMARY KEY,
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    action VARCHAR(100) NOT NULL
-        CHECK (action IN (
-            'LOGIN',
-            'LOGOUT',
-            'REGISTER',
-            'FAILED_LOGIN',
-            'CREATE_BOOK',
-            'EDIT_BOOK',
-            'DELETE_BOOK'
-        )),
+    action VARCHAR(100) NOT NULL,
     description TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -129,8 +117,7 @@ CREATE TABLE book_logs (
     id SERIAL PRIMARY KEY,
     book_id INTEGER,
     book_title VARCHAR(255),
-    action VARCHAR(50) NOT NULL
-        CHECK (action IN ('ADDED', 'EDITED', 'DELETED')),
+    action VARCHAR(50) NOT NULL,
     changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     changed_by_username VARCHAR(255),
     old_data JSONB,
@@ -153,6 +140,13 @@ CREATE TABLE book_logs (
 
 ---
 
+
+### ⚙️ Creating a Librarian
+UPDATE users
+SET role = 'librarian'
+WHERE email = 'librarian@example.com';
+
+---
 ## ▶️ Running the Application
 
 Start the development server with:
