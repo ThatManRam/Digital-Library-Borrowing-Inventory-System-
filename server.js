@@ -645,13 +645,7 @@ app.put("/api/borrowings/:id/return", verifyToken, authorizeRoles("user"), async
     }
 });
 
-ensureBorrowingsTable().then(() => {
-    app.listen(port, () => {
-        console.log('Server is running on http://localhost:3000');
-    });
-}).catch((error) => {
-    console.error("Failed to initialize database:", error.message);
-    process.exit(1);
+
 app.get("/api/book-logs", verifyToken, authorizeRoles("librarian"), async (req, res) => {
     try {
         const result = await pool.query(
@@ -669,10 +663,6 @@ app.get("/api/book-logs", verifyToken, authorizeRoles("librarian"), async (req, 
 });
 
 
-//start server
-app.listen(port, () => {
-    console.log('Server is running on http://localhost:3000');
-});
 
 //used to clean :)
 function cleanBookInput(book) {
@@ -781,38 +771,7 @@ function validateBookInput(book) {
     return null;
 }
 
-async function ensureBorrowingsTable() {
-    await pool.query(`
-        CREATE TABLE IF NOT EXISTS borrowings (
-            id SERIAL PRIMARY KEY,
-            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
-            borrowed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            returned_at TIMESTAMP,
-            status VARCHAR(20) NOT NULL DEFAULT 'BORROWED',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    `);
 
-    await pool.query(`
-        ALTER TABLE borrowings
-        ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'BORROWED'
-    `);
-
-    await pool.query(`
-        UPDATE borrowings
-        SET status = 'RETURNED'
-        WHERE returned_at IS NOT NULL
-          AND status <> 'RETURNED'
-    `);
-
-    await pool.query(`
-        UPDATE borrowings
-        SET status = 'BORROWED'
-        WHERE returned_at IS NULL
-          AND status <> 'BORROWED'
-    `);
-}
 
 async function logUserAction(client, userId, action, description) {
     try {
@@ -825,3 +784,132 @@ async function logUserAction(client, userId, action, description) {
         throw error;
     }
 }
+
+Database_Creation().then(() => {
+    app.listen(port, () => {
+        console.log('Server is running on http://localhost:3000');
+    });
+})
+
+
+async function Database_Creation(){
+    try{
+        await pool.query(` CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username VARCHAR(100) NOT NULL
+                    CHECK (char_length(trim(username)) >= 3),
+                email VARCHAR(255) UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                role VARCHAR(20) NOT NULL DEFAULT 'user'
+                    CHECK (role IN ('user', 'librarian', 'admin')),
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS books (
+                id SERIAL PRIMARY KEY,
+                title VARCHAR(255) NOT NULL
+                    CHECK (char_length(trim(title)) >= 1),
+                quantity INTEGER NOT NULL DEFAULT 0
+                    CHECK (quantity >= 0 AND quantity <= 10000),
+                author VARCHAR(255) NOT NULL
+                    CHECK (char_length(trim(author)) >= 1),
+                category VARCHAR(255) NOT NULL
+                    CHECK (category IN (
+                        'Fiction',
+                        'Nonfiction',
+                        'Science',
+                        'History',
+                        'Technology',
+                        'Biography',
+                        'Mystery',
+                        'Fantasy',
+                        'Education'
+                    )),
+                publish_date DATE,
+                image TEXT
+                    CHECK (
+                        image IS NULL
+                        OR image = ''
+                        OR image LIKE '/images/%'
+                        OR image LIKE 'https://%'
+                    ),
+                about TEXT,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS user_logs (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                action VARCHAR(100) NOT NULL,
+                description TEXT,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS book_logs (
+                id SERIAL PRIMARY KEY,
+                book_id INTEGER,
+                book_title VARCHAR(255),
+                action VARCHAR(50) NOT NULL,
+                changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                changed_by_username VARCHAR(255),
+                old_data JSONB,
+                new_data JSONB,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                CHECK (
+                    action <> 'ADDED'
+                    OR new_data IS NOT NULL
+                ),
+
+                CHECK (
+                    action <> 'DELETED'
+                    OR old_data IS NOT NULL
+                ),
+
+                CHECK (
+                    action <> 'EDITED'
+                    OR (old_data IS NOT NULL AND new_data IS NOT NULL)
+                )
+            );
+
+            CREATE TABLE IF NOT EXISTS borrowings (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                borrowed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                returned_at TIMESTAMP,
+                status VARCHAR(20) NOT NULL DEFAULT 'BORROWED'
+                    CHECK (status IN ('BORROWED', 'RETURNED')),
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                CHECK (
+                    returned_at IS NULL
+                    OR returned_at >= borrowed_at
+                )
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+
+            CREATE INDEX IF NOT EXISTS idx_books_title ON books(title);
+            CREATE INDEX IF NOT EXISTS idx_books_author ON books(author);
+            CREATE INDEX IF NOT EXISTS idx_books_category ON books(category);
+
+            CREATE INDEX IF NOT EXISTS idx_user_logs_user_id ON user_logs(user_id);
+            CREATE INDEX IF NOT EXISTS idx_user_logs_created_at ON user_logs(created_at);
+
+            CREATE INDEX IF NOT EXISTS idx_book_logs_book_id ON book_logs(book_id);
+            CREATE INDEX IF NOT EXISTS idx_book_logs_action ON book_logs(action);
+            CREATE INDEX IF NOT EXISTS idx_book_logs_created_at ON book_logs(created_at);
+
+            CREATE INDEX IF NOT EXISTS idx_borrowings_user_id ON borrowings(user_id);
+            CREATE INDEX IF NOT EXISTS idx_borrowings_book_id ON borrowings(book_id);
+            CREATE INDEX IF NOT EXISTS idx_borrowings_status ON borrowings(status);`)
+        console.log("Database tables are ready");
+
+    } catch (error){
+        console.error("Database initialization failed", error.message);
+        process.exit(1);
+    }
+
+}
+

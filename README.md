@@ -137,6 +137,16 @@ CREATE TABLE book_logs (
     )
 );
 
+        CREATE TABLE IF NOT EXISTS borrowings (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            borrowed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            returned_at TIMESTAMP,
+            status VARCHAR(20) NOT NULL DEFAULT 'BORROWED',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
 
 ---
 
