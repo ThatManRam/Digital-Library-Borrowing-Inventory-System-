@@ -666,7 +666,7 @@
     // 1. Fetch the main catalog
     async function fetchBooks() {
         try {
-            const response = await fetch('/api/books');
+            const response = await fetch('/api/public-books');
             if (!response.ok) throw new Error("Failed to fetch");
             allBooks = await response.json();
             renderCatalog(allBooks);
@@ -896,7 +896,7 @@
     }
 
     function logout() {
-        window.location.href = '/Logout';
+        window.location.href = '/logout';
     }
 
     // Initialize

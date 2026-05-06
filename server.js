@@ -175,7 +175,7 @@ app.get("/userinfo", verifyToken,authorizeRoles("admin"), (req,res) =>{
     res.json({user:req.user});
 });
 
-app.get('/logout', (req, res) => {
+app.get('/ogout', (req, res) => {
     res.clearCookie('token');
     res.redirect('/Login');
 });
@@ -197,7 +197,7 @@ app.get("/api/books", verifyToken,authorizeRoles("librarian"), async (req, res) 
 app.get("/api/public-books", async (req, res) => {
     try {
         const result = await pool.query(
-            "SELECT id, title, quantity, author, publish_date, image, about FROM books ORDER BY id DESC"
+            "SELECT id, title, quantity, author,category, publish_date, image, about FROM books ORDER BY id DESC"
         );
 
         res.json(result.rows);
