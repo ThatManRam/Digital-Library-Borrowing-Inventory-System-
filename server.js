@@ -1,9 +1,10 @@
-const express = require("express")
-const bcrypt = require("bcrypt")
-const pg = require("pg")
-const jwt = require("jsonwebtoken")
-const dotenv = require("dotenv")
+const express = require("express");
+const bcrypt = require("bcrypt");
+const pg = require("pg");
+const jwt = require("jsonwebtoken");
+const dotenv = require("dotenv");
 const validator = require("validator");
+const crypto = require("crypto");
 
 require("dotenv").config();
 
@@ -175,7 +176,7 @@ app.get("/userinfo", verifyToken,authorizeRoles("admin"), (req,res) =>{
     res.json({user:req.user});
 });
 
-app.get('/ogout', (req, res) => {
+app.get('/logout', (req, res) => {
     res.clearCookie('token');
     res.redirect('/Login');
 });
@@ -695,6 +696,50 @@ app.get("/api/book-logs", verifyToken, authorizeRoles("librarian"), async (req, 
     }
 });
 
+app.get("/api/book-logs/verify", verifyToken, authorizeRoles("librarian"), async (req, res) => {
+    try {
+        const result = await pool.query(
+            "SELECT * FROM book_logs ORDER BY id ASC"
+        );
+
+        const logs = result.rows;
+        let previousHash = "GENESIS";
+
+        for (const log of logs) {
+            const logData = {
+                bookId: log.book_id,
+                bookTitle: log.book_title,
+                action: log.action,
+                changedBy: log.changed_by,
+                changedByUsername: log.changed_by_username,
+                oldData: log.old_data,
+                newData: log.new_data
+            };
+
+            const expectedHash = createLogHash(previousHash, logData);
+
+            if (log.previous_hash !== previousHash || log.current_hash !== expectedHash) {
+                return res.status(200).json({
+                    valid: false,
+                    message: "Log integrity check failed",
+                    bad_log_id: log.id
+                });
+            }
+
+            previousHash = log.current_hash;
+        }
+
+        res.json({
+            valid: true,
+            message: "Book logs are valid"
+        });
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
 
 
 //used to clean :)
@@ -736,11 +781,15 @@ async function logBookChange({
     oldData = null,
     newData = null
 }) {
-    await pool.query(
-        `INSERT INTO book_logs
-        (book_id, book_title, action, changed_by, changed_by_username, old_data, new_data)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [
+    const lastLogResult = await pool.query(
+        "SELECT current_hash FROM book_logs ORDER BY id DESC LIMIT 1"
+    );
+
+    const previousHash = lastLogResult.rows[0]?.current_hash || "GENESIS";
+
+
+
+    const logData = {
             bookId,
             bookTitle,
             action,
@@ -748,6 +797,24 @@ async function logBookChange({
             changedByUsername,
             oldData,
             newData
+    }
+
+    const currentHash = createLogHash(previousHash, logData);
+
+    await pool.query(
+        `INSERT INTO book_logs
+        (book_id, book_title, action, changed_by, changed_by_username, old_data, new_data, previous_hash, current_hash)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+            bookId,
+            bookTitle,
+            action,
+            changedBy,
+            changedByUsername,
+            oldData,
+            newData,
+            previousHash,
+            currentHash
         ]
     );
 }
@@ -817,6 +884,18 @@ async function logUserAction(client, userId, action, description) {
         throw error;
     }
 }
+
+
+function createLogHash(previousHash, logData) {
+    const secret = process.env.SECRET_KEY;
+
+    return crypto
+        .createHmac("sha256", secret)
+        .update(previousHash + JSON.stringify(logData))
+        .digest("hex");
+}
+
+
 
 Database_Creation().then(() => {
     app.listen(port, () => {
@@ -902,7 +981,8 @@ async function Database_Creation(){
                 CHECK (
                     action <> 'EDITED'
                     OR (old_data IS NOT NULL AND new_data IS NOT NULL)
-                )
+                ), previous_hash TEXT,
+                current_hash TEXT
             );
 
             CREATE TABLE IF NOT EXISTS borrowings (
