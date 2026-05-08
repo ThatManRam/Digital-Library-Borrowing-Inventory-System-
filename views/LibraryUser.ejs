@@ -55,6 +55,14 @@
 
         .search-container i { position: absolute; left: 15px; top: 12px; color: #a0aec0; }
 
+        .book-image {
+             width: 100%;
+             height: 200px; /* Adjust to match Librarian view */
+             object-fit: cover;
+             border-radius: 8px;
+             margin-bottom: 1rem;
+             background-color: #e2e8f0; /* Gray placeholder color */
+}
         /* --- Main Layout --- */
         .layout { display: flex; flex: 1; overflow: hidden; }
 
@@ -271,11 +279,18 @@
     </aside>
 
     <main>
-        <section id="catalog-section">
-            <div class="catalog-header">
-                <h2>Bookshelf Catalog</h2>
-                <p id="book-count">Showing all available books</p>
+        <section id="my-library-section" style="margin-bottom: 3rem; display: none;">
+        <div class="catalog-header">
+            <h2><i class="fas fa-user-check"></i> My Borrowed Books</h2>
+        </div>
+        <div id="my-books-grid" class="book-grid">
             </div>
+        <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 2rem 0;">
+    </section>
+        <div class="catalog-header">
+            <h2>Bookshelf Catalog</h2>
+            <p id="book-count">Showing all available books</p>
+        </div>
 
             <div id="catalog" class="book-grid">
                 <p>Loading the collection...</p>
@@ -306,25 +321,7 @@
     </main>
 </div>
 
-<div class="modal-backdrop" id="bookModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal">
-        <div class="modal-header">
-            <div>
-                <h2 id="modalTitle">Book Details</h2>
-                <p id="modalAuthor" class="small-text"></p>
-            </div>
-            <button class="close-modal-btn" type="button" onclick="closeBookModal()" aria-label="Close details">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-        <p id="modalAbout"></p>
-    </div>
-</div>
-
-<script>
-    let allBooks = [];
-    let allBorrowings = [];
-
+<!-- <script>
     async function fetchBooks() {
         try {
             const response = await fetch('/api/books');
@@ -660,7 +657,251 @@
     }
 
     // Load catalog on page start
-    refreshLibrary();
+    fetchBooks();
+</script> -->
+
+<script>
+    let allBooks = [];
+
+    // 1. Fetch the main catalog
+    async function fetchBooks() {
+        try {
+            const response = await fetch('/api/public-books');
+            if (!response.ok) throw new Error("Failed to fetch");
+            allBooks = await response.json();
+            renderCatalog(allBooks);
+        } catch (error) {
+            console.error(error);
+            document.getElementById('catalog').innerHTML = '<p>Error loading collection.</p>';
+        }
+    }
+
+    // 2. Render the books (Librarian Style)
+    // function renderCatalog(books) {
+    //     const catalog = document.getElementById('catalog');
+    //     const bookCount = document.getElementById('book-count');
+    //     catalog.innerHTML = '';
+
+    //     if (books.length === 0) {
+    //         catalog.innerHTML = '<p>No books found.</p>';
+    //         return;
+    //     }
+
+    //     bookCount.textContent = `Showing ${books.length} book(s)`;
+
+    //     books.forEach(book => {
+    //         const isOut = Number(book.quantity) <= 0;
+    //         const isLow = Number(book.quantity) < 3;
+
+    //         const card = document.createElement("div");
+    //         card.className = "book-card";
+    //         if (isOut) card.style.opacity = "0.6";
+
+    //         // Image Section
+    //         const imgContainer = document.createElement("div");
+    //         if (book.image) {
+    //             const img = document.createElement("img");
+    //             img.className = "book-image";
+    //             img.src = book.image;
+    //             img.alt = book.title;
+    //             imgContainer.appendChild(img);
+    //         } else {
+    //             const placeholder = document.createElement("div");
+    //             placeholder.className = "book-image";
+    //             imgContainer.appendChild(placeholder);
+    //         }
+
+    //         // Text Section
+    //         const title = document.createElement("div");
+    //         title.className = "book-title";
+    //         title.textContent = book.title;
+
+    //         const author = document.createElement("div");
+    //         author.className = "book-author";
+    //         author.textContent = `by ${book.author}`;
+
+    //         const availability = document.createElement("div");
+    //         availability.className = "availability";
+
+    //         const status = document.createElement("span");
+    //         status.className = `status-pill ${isOut ? "status-low" : (isLow ? "status-low" : "status-available")}`;
+    //         status.textContent = isOut ? "Out of Stock" : (isLow ? "Low Stock" : "In Stock");
+
+    //         const qtyText = document.createElement("span");
+    //         qtyText.textContent = `${book.quantity} copies left`;
+
+    //         availability.appendChild(status);
+    //         availability.appendChild(qtyText);
+
+    //         // Button Section
+    //         const btn = document.createElement("button");
+    //         btn.className = "checkout-btn";
+    //         btn.textContent = isOut ? "Unavailable" : "Reserve Book";
+    //         if (isOut) {
+    //             btn.disabled = true;
+    //             btn.style.background = "#a0aec0";
+    //         }
+    //         btn.onclick = () => checkoutBook(book.id);
+
+    //         card.appendChild(imgContainer);
+    //         card.appendChild(title);
+    //         card.appendChild(author);
+    //         card.appendChild(availability);
+    //         card.appendChild(btn);
+
+    //         catalog.appendChild(card);
+    //     });
+    // }
+    function renderCatalog(books) {
+    const catalog = document.getElementById('catalog');
+    const bookCount = document.getElementById('book-count');
+    catalog.innerHTML = '';
+
+    if (books.length === 0) {
+        catalog.innerHTML = '<p>No books found.</p>';
+        return;
+    }
+
+    bookCount.textContent = `Showing ${books.length} book(s)`;
+
+    books.forEach(book => {
+     // 1. Correct the quantity reference to match your console data
+        const qty = Number(book.quantity ?? 0);
+    
+        const isOut = Number(qty) <= 0;
+        const isLow = Number(qty) < 3;
+
+        const card = document.createElement("div");
+        card.className = "book-card";
+
+        if (isOut) card.style.opacity = "0.6";
+
+        // Image Section
+        const imgContainer = document.createElement("div");
+        if (book.image) {
+            const img = document.createElement("img");
+            img.className = "book-image";
+            img.src = book.image;
+            img.alt = book.title;
+            imgContainer.appendChild(img);
+        } else {
+            const placeholder = document.createElement("div");
+            placeholder.className = "book-image";
+            imgContainer.appendChild(placeholder);
+        }
+
+        // Text Section
+        const title = document.createElement("div");
+        title.className = "book-title";
+        title.textContent = book.title;
+
+        const author = document.createElement("div");
+        author.className = "book-author";
+        author.textContent = `by ${book.author}`;
+
+        const availability = document.createElement("div");
+        availability.className = "availability";
+
+        const status = document.createElement("span");
+        status.className = `status-pill ${isOut ? "status-low" : (isLow ? "status-low" : "status-available")}`;
+        status.textContent = isOut ? "Out of Stock" : (isLow ? "Low Stock" : "In Stock");
+
+        const qtyText = document.createElement("span");
+    // 2. Update this line to display the correct variable
+        qtyText.textContent = `${qty} copies left`;
+
+        availability.appendChild(status);
+        availability.appendChild(qtyText);
+
+        // Button Section
+        const btn = document.createElement("button");
+        btn.className = "checkout-btn";
+        btn.textContent = isOut ? "Unavailable" : "Reserve Book";
+        if (isOut) {
+            btn.disabled = true;
+            btn.style.background = "#a0aec0";
+        }
+        btn.onclick = () => checkoutBook(book.id);
+
+        card.appendChild(imgContainer);
+        card.appendChild(title);
+        card.appendChild(author);
+        card.appendChild(availability);
+        card.appendChild(btn);
+
+        catalog.appendChild(card);
+    });
+}
+//___________________________________________________________________________________//
+    // 3. Filter Search Logic
+    function filterBooks() {
+        const query = document.getElementById('searchInput').value.toLowerCase();
+        const filtered = allBooks.filter(b => 
+            b.title.toLowerCase().includes(query) || 
+            b.author.toLowerCase().includes(query)
+        );
+        renderCatalog(filtered);
+    }
+
+    // 4. Reserve / Checkout Logic
+    async function checkoutBook(id) {
+    try {
+        const response = await fetch(`/api/checkout/${id}`, {
+            method: "POST",
+            credentials: "include"
+        });
+
+        const data = await response.json().catch(() => null);
+
+        console.log("STATUS:", response.status);
+        console.log("RESPONSE DATA:", data);
+
+        if (!response.ok) {
+            throw new Error(data?.message || "Checkout failed");
+        }
+
+        alert("Success: " + data.message);
+
+        fetchBooks();
+        fetchMyBooks();
+
+    } catch (err) {
+        console.error("CHECKOUT ERROR:", err.message);
+        alert(err.message);
+    }
+}
+
+    // 5. Fetch Borrowed Books
+    async function fetchMyBooks() {
+        try {
+            const response = await fetch('/api/mybooks');
+            const myBooks = await response.json();
+            const container = document.getElementById('my-books-grid');
+            const section = document.getElementById('my-library-section');
+
+            if (myBooks && myBooks.length > 0) {
+                section.style.display = 'block';
+                container.innerHTML = myBooks.map(book => `
+                    <div class="book-card" style="border-left: 5px solid var(--accent-gold)">
+                        <div class="book-title">${book.title}</div>
+                        <div class="book-author">by ${book.author}</div>
+                    </div>
+                `).join('');
+            } else {
+                section.style.display = 'none';
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    function logout() {
+        window.location.href = '/logout';
+    }
+
+    // Initialize
+    fetchBooks();
+    fetchMyBooks();
 </script>
 
 </body>
