@@ -634,17 +634,6 @@ async function borrowBookForUser(client, user, bookId) {
         `${user.username} reserved ${oldBook.title}`
     );
 
-    await logBookChange({
-        client,
-        bookId: updatedBook.id,
-        bookTitle: updatedBook.title,
-        action: "RESERVED",
-        changedBy: user.userId,
-        changedByUsername: user.username,
-        oldData: oldBook,
-        newData: updatedBook
-    });
-
     return {
         borrowing,
         book: updatedBook
@@ -709,17 +698,6 @@ async function returnBookForUser(client, user, { borrowingId, bookId }) {
         `${user.username} returned ${oldBook.title}`
     );
 
-    await logBookChange({
-        client,
-        bookId: updatedBook.id,
-        bookTitle: updatedBook.title,
-        action: "RETURNED",
-        changedBy: user.userId,
-        changedByUsername: user.username,
-        oldData: oldBook,
-        newData: updatedBook
-    });
-
     return {
         borrowing: returnedBorrowing,
         book: updatedBook
@@ -758,7 +736,6 @@ function cleanImagePath(image) {
 
 //This function is for the logging
 async function logBookChange({
-    client = pool,
     bookId,
     bookTitle,
     action,
@@ -767,7 +744,7 @@ async function logBookChange({
     oldData = null,
     newData = null
 }) {
-    await client.query(
+    await pool.query(
         `INSERT INTO book_logs
         (book_id, book_title, action, changed_by, changed_by_username, old_data, new_data)
         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
