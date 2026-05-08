@@ -416,24 +416,24 @@ app.get("/api/mybooks", verifyToken, authorizeRoles("user"), async (req, res) =>
 
         const result = await pool.query(`
             SELECT 
-                borrowings.id,
-                borrowings.id AS borrowing_id,
-                borrowings.book_id,
+                borrowed_books.id,
+                borrowed_books.id AS borrowing_id,
+                borrowed_books.book_id,
                 b.title,
                 b.author,
                 b.category,
                 b.publish_date,
                 b.image,
                 b.about,
-                borrowings.borrowed_at,
-                borrowings.returned_at,
-                borrowings.status
-            FROM borrowings
-            JOIN books b ON borrowings.book_id = b.id
-            WHERE borrowings.user_id = $1
-              AND borrowings.returned_at IS NULL
-              AND COALESCE(borrowings.status, 'BORROWED') <> 'RETURNED'
-            ORDER BY borrowings.borrowed_at DESC
+                borrowed_books.borrowed_at,
+                borrowed_books.returned_at,
+                borrowed_books.status
+            FROM borrowed_books
+            JOIN books b ON borrowed_books.book_id = b.id
+            WHERE borrowed_books.user_id = $1
+              AND borrowed_books.returned_at IS NULL
+              AND COALESCE(borrowed_books.status, 'BORROWED') <> 'RETURNED'
+            ORDER BY borrowed_books.borrowed_at DESC
         `, [userId]);
 
         res.json(result.rows);
@@ -448,22 +448,22 @@ app.get("/api/my-history", verifyToken, authorizeRoles("user"), async (req, res)
     try {
         const result = await pool.query(
             `SELECT 
-                borrowings.id,
-                borrowings.user_id,
-                borrowings.book_id,
-                borrowings.borrowed_at,
-                borrowings.returned_at,
-                borrowings.status,
+                borrowed_books.id,
+                borrowed_books.user_id,
+                borrowed_books.book_id,
+                borrowed_books.borrowed_at,
+                borrowed_books.returned_at,
+                borrowed_books.status,
                 b.title,
                 b.author,
                 b.category,
                 b.publish_date,
                 b.image,
                 b.about
-             FROM borrowings
-             JOIN books b ON borrowings.book_id = b.id
-             WHERE borrowings.user_id = $1
-             ORDER BY borrowings.borrowed_at DESC`,
+             FROM borrowed_books
+             JOIN books b ON borrowed_books.book_id = b.id
+             WHERE borrowed_books.user_id = $1
+             ORDER BY borrowed_books.borrowed_at DESC`,
             [req.user.userId]
         );
 
@@ -559,6 +559,34 @@ app.put("/api/borrowings/:id/return", verifyToken, authorizeRoles("user"), async
     }
 });
 
+app.put("/api/borrowed-books/:id/return", verifyToken, authorizeRoles("user"), async (req, res) => {
+    const client = await pool.connect();
+
+    try {
+        const { id } = req.params;
+
+        await client.query("BEGIN");
+
+        const result = await returnBookForUser(client, req.user, {
+            borrowingId: id
+        });
+
+        await client.query("COMMIT");
+
+        res.json({
+            message: "Book returned successfully",
+            borrowing: result.borrowing,
+            book: result.book
+        });
+    } catch (error) {
+        await client.query("ROLLBACK");
+        console.error(error.message);
+        res.status(error.status || 500).json({ message: error.status ? error.message : "Server Error" });
+    } finally {
+        client.release();
+    }
+});
+
 
 app.get("/api/book-logs", verifyToken, authorizeRoles("librarian"), async (req, res) => {
     try {
@@ -597,7 +625,7 @@ async function borrowBookForUser(client, user, bookId) {
 
     const activeBorrowing = await client.query(
         `SELECT id
-         FROM borrowings
+         FROM borrowed_books
          WHERE user_id = $1
            AND book_id = $2
            AND returned_at IS NULL
@@ -620,8 +648,8 @@ async function borrowBookForUser(client, user, bookId) {
     const updatedBook = updatedBookResult.rows[0];
 
     const borrowingResult = await client.query(
-        `INSERT INTO borrowings (user_id, book_id, status)
-         VALUES ($1, $2, 'BORROWED')
+        `INSERT INTO borrowed_books (user_id, book_id, quantity, status)
+         VALUES ($1, $2, 1, 'BORROWED')
          RETURNING *`,
         [user.userId, bookId]
     );
@@ -646,25 +674,25 @@ async function returnBookForUser(client, user, { borrowingId, bookId }) {
 
     if (borrowingId) {
         params.push(borrowingId);
-        borrowingFilter = "AND borrowings.id = $2";
+        borrowingFilter = "AND borrowed_books.id = $2";
     } else if (bookId) {
         params.push(bookId);
-        borrowingFilter = "AND borrowings.book_id = $2";
+        borrowingFilter = "AND borrowed_books.book_id = $2";
     } else {
         throw createHttpError(400, "book_id or borrowing_id is required");
     }
 
     const borrowingResult = await client.query(
-        `SELECT borrowings.*, row_to_json(books) AS book
-         FROM borrowings
-         JOIN books ON books.id = borrowings.book_id
-         WHERE borrowings.user_id = $1
+        `SELECT borrowed_books.*, row_to_json(books) AS book
+         FROM borrowed_books
+         JOIN books ON books.id = borrowed_books.book_id
+         WHERE borrowed_books.user_id = $1
            ${borrowingFilter}
-           AND borrowings.returned_at IS NULL
-           AND COALESCE(borrowings.status, 'BORROWED') <> 'RETURNED'
-         ORDER BY borrowings.borrowed_at DESC
+           AND borrowed_books.returned_at IS NULL
+           AND COALESCE(borrowed_books.status, 'BORROWED') <> 'RETURNED'
+         ORDER BY borrowed_books.borrowed_at DESC
          LIMIT 1
-         FOR UPDATE OF borrowings, books`,
+         FOR UPDATE OF borrowed_books, books`,
         params
     );
 
@@ -683,7 +711,7 @@ async function returnBookForUser(client, user, { borrowingId, bookId }) {
     const updatedBook = updatedBookResult.rows[0];
 
     const returnedBorrowingResult = await client.query(
-        `UPDATE borrowings
+        `UPDATE borrowed_books
          SET status = 'RETURNED', returned_at = CURRENT_TIMESTAMP
          WHERE id = $1
          RETURNING *`,
@@ -929,6 +957,32 @@ async function Database_Creation(){
                 )
             );
 
+            CREATE TABLE IF NOT EXISTS borrowed_books (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                quantity INTEGER NOT NULL DEFAULT 1,
+                borrowed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                returned_at TIMESTAMP,
+                status VARCHAR(20) NOT NULL DEFAULT 'BORROWED'
+                    CHECK (status IN ('BORROWED', 'RETURNED')),
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                CHECK (
+                    returned_at IS NULL
+                    OR returned_at >= borrowed_at
+                )
+            );
+
+            ALTER TABLE borrowed_books
+            ADD COLUMN IF NOT EXISTS returned_at TIMESTAMP;
+
+            ALTER TABLE borrowed_books
+            ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'BORROWED';
+
+            ALTER TABLE borrowed_books
+            ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
             CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 
             CREATE INDEX IF NOT EXISTS idx_books_title ON books(title);
@@ -944,7 +998,11 @@ async function Database_Creation(){
 
             CREATE INDEX IF NOT EXISTS idx_borrowings_user_id ON borrowings(user_id);
             CREATE INDEX IF NOT EXISTS idx_borrowings_book_id ON borrowings(book_id);
-            CREATE INDEX IF NOT EXISTS idx_borrowings_status ON borrowings(status);`)
+            CREATE INDEX IF NOT EXISTS idx_borrowings_status ON borrowings(status);
+
+            CREATE INDEX IF NOT EXISTS idx_borrowed_books_user_id ON borrowed_books(user_id);
+            CREATE INDEX IF NOT EXISTS idx_borrowed_books_book_id ON borrowed_books(book_id);
+            CREATE INDEX IF NOT EXISTS idx_borrowed_books_status ON borrowed_books(status);`)
         console.log("Database tables are ready");
 
     } catch (error){
