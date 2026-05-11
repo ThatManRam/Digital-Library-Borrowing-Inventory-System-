@@ -34,6 +34,11 @@ app.get('/',(req, res)=> {
 
 });
 
+app.get('/About',(req, res)=> {
+    res.render("about.ejs")
+
+});
+
 app.get('/Library',verifyToken,authorizeRoles("user"),(req, res)=> {
     res.render("LibraryUser.ejs", {
         username: req.user.username
