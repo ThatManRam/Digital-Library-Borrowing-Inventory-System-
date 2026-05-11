@@ -321,15 +321,15 @@
         <div class="nav-group">
             <h4>Explore</h4>
 
-            <a class="nav-item active" id="catalogNav" onclick="showCatalog()">
+            <a class="nav-item active" id="catalogNav" onclick="showCatalog('all')">
                 <i class="fas fa-th-large"></i> All Books
             </a>
 
-            <a class="nav-item" onclick="showCatalog()">
+            <a class="nav-item" id="popularNav" onclick="showCatalog('popular')">
                 <i class="fas fa-fire"></i> Popular
             </a>
 
-            <a class="nav-item" onclick="showCatalog()">
+            <a class="nav-item" id="newArrivalsNav" onclick="showCatalog('new')">
                 <i class="fas fa-clock"></i> New Arrivals
             </a>
         </div>
@@ -351,7 +351,7 @@
     <main>
         <section id="catalog-section">
             <div class="catalog-header">
-                <h2>Bookshelf Catalog</h2>
+                <h2 id="catalog-title">Bookshelf Catalog</h2>
                 <p id="book-count">Showing all available books</p>
             </div>
 
@@ -426,6 +426,7 @@
 
 <script>
     let allBooks = [];
+    let currentCatalogView = "all";
 
     async function fetchBooks() {
         try {
@@ -438,7 +439,7 @@
             const books = await response.json();
             allBooks = books;
 
-            renderCatalog(books);
+            renderCatalog(getVisibleBooks());
             renderEditorList(books);
 
         } catch (error) {
@@ -514,7 +515,9 @@
 
         const published = document.createElement("p");
         published.className = "small-text";
-        published.textContent = `Published: ${book.publish_date ? book.publish_date.split("T")[0] : "Unknown"}`;
+        published.textContent = currentCatalogView === "popular"
+            ? `Reserved ${Number(book.reserve_count || 0)} time${Number(book.reserve_count || 0) === 1 ? "" : "s"}`
+            : `Published: ${book.publish_date ? book.publish_date.split("T")[0] : "Unknown"}`;
 
         content.appendChild(title);
         content.appendChild(author);
@@ -595,22 +598,32 @@ function showBookEditor() {
     document.getElementById('change-logs-section').style.display = 'none';
 
     document.getElementById('catalogNav').classList.remove('active');
+    document.getElementById('popularNav').classList.remove('active');
+    document.getElementById('newArrivalsNav').classList.remove('active');
     document.getElementById('logsNav').classList.remove('active');
     document.getElementById('editorNav').classList.add('active');
 
     fetchBooks();
 }
 
-function showCatalog() {
+function showCatalog(view = "all") {
+    currentCatalogView = view;
     document.getElementById('book-editor-section').style.display = 'none';
     document.getElementById('change-logs-section').style.display = 'none';
     document.getElementById('catalog-section').style.display = 'block';
+    document.getElementById('catalog-title').textContent = view === "popular"
+        ? "Popular Books"
+        : view === "new"
+            ? "New Arrivals"
+            : "Bookshelf Catalog";
 
     document.getElementById('editorNav').classList.remove('active');
     document.getElementById('logsNav').classList.remove('active');
-    document.getElementById('catalogNav').classList.add('active');
+    document.getElementById('catalogNav').classList.toggle('active', view === "all");
+    document.getElementById('popularNav').classList.toggle('active', view === "popular");
+    document.getElementById('newArrivalsNav').classList.toggle('active', view === "new");
 
-    fetchBooks();
+    renderCatalog(getVisibleBooks());
 }
 
     document.getElementById("bookForm").addEventListener("submit", async (e) => {
@@ -710,16 +723,30 @@ function showCatalog() {
     }
 
     function filterBooks() {
-        const searchValue = document.getElementById("searchInput").value.toLowerCase();
+        renderCatalog(getVisibleBooks());
+    }
 
-        const filteredBooks = allBooks.filter(book => {
-            return (
-                book.title.toLowerCase().includes(searchValue) ||
-                book.author.toLowerCase().includes(searchValue)
-            );
-        });
+    function getVisibleBooks() {
+        const searchValue = document.getElementById("searchInput").value.toLowerCase().trim();
+        let books = [...allBooks];
 
-        renderCatalog(filteredBooks);
+        if (currentCatalogView === "popular") {
+            books.sort((a, b) => Number(b.reserve_count || 0) - Number(a.reserve_count || 0) || b.id - a.id);
+            books = books.filter(book => Number(book.reserve_count || 0) > 0).slice(0, 12);
+        } else if (currentCatalogView === "new") {
+            books.sort((a, b) => new Date(b.created_at || b.publish_date || 0) - new Date(a.created_at || a.publish_date || 0) || b.id - a.id);
+            books = books.slice(0, 12);
+        }
+
+        if (!searchValue) {
+            return books;
+        }
+
+        return books.filter(book =>
+            book.title.toLowerCase().includes(searchValue) ||
+            book.author.toLowerCase().includes(searchValue) ||
+            (book.category || "").toLowerCase().includes(searchValue)
+        );
     }
 
     function logout() {
@@ -800,6 +827,8 @@ function showChangeLogs() {
     document.getElementById("change-logs-section").style.display = "block";
 
     document.getElementById("catalogNav").classList.remove("active");
+    document.getElementById("popularNav").classList.remove("active");
+    document.getElementById("newArrivalsNav").classList.remove("active");
     document.getElementById("editorNav").classList.remove("active");
     document.getElementById("logsNav").classList.add("active");
 

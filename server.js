@@ -184,7 +184,14 @@ app.get('/logout', (req, res) => {
 app.get("/api/books", verifyToken,authorizeRoles("librarian"), async (req, res) => {
     try {
         const result = await pool.query(
-            "SELECT * FROM books ORDER BY id DESC"
+            `SELECT
+                books.*,
+                COALESCE(SUM(borrowed_books.quantity), 0)::int AS reserve_count,
+                COALESCE(SUM(borrowed_books.quantity), 0)::int AS borrow_count
+             FROM books
+             LEFT JOIN borrowed_books ON borrowed_books.book_id = books.id
+             GROUP BY books.id
+             ORDER BY books.id DESC`
         );
 
         res.json(result.rows);
@@ -198,7 +205,22 @@ app.get("/api/books", verifyToken,authorizeRoles("librarian"), async (req, res) 
 app.get("/api/public-books", async (req, res) => {
     try {
         const result = await pool.query(
-            "SELECT id, title, quantity, author,category, publish_date, image, about FROM books ORDER BY id DESC"
+            `SELECT
+                books.id,
+                books.title,
+                books.quantity,
+                books.author,
+                books.category,
+                books.publish_date,
+                books.image,
+                books.about,
+                books.created_at,
+                COALESCE(SUM(borrowed_books.quantity), 0)::int AS reserve_count,
+                COALESCE(SUM(borrowed_books.quantity), 0)::int AS borrow_count
+             FROM books
+             LEFT JOIN borrowed_books ON borrowed_books.book_id = books.id
+             GROUP BY books.id
+             ORDER BY books.id DESC`
         );
 
         res.json(result.rows);

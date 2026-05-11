@@ -267,9 +267,9 @@
     <aside>
         <div class="nav-group">
             <h4>Explore</h4>
-            <a class="nav-item active" id="catalogNav" onclick="showCatalog()"><i class="fas fa-th-large"></i> All Books</a>
-            <a class="nav-item" onclick="showCatalog()"><i class="fas fa-fire"></i> Popular</a>
-            <a class="nav-item" onclick="showCatalog()"><i class="fas fa-clock"></i> New Arrivals</a>
+            <a class="nav-item active" id="catalogNav" onclick="showCatalog('all')"><i class="fas fa-th-large"></i> All Books</a>
+            <a class="nav-item" id="popularNav" onclick="showCatalog('popular')"><i class="fas fa-fire"></i> Popular</a>
+            <a class="nav-item" id="newArrivalsNav" onclick="showCatalog('new')"><i class="fas fa-clock"></i> New Arrivals</a>
         </div>
         <div class="nav-group">
             <h4>My Library</h4>
@@ -287,8 +287,9 @@
             </div>
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 2rem 0;">
     </section>
+        <section id="catalog-section">
         <div class="catalog-header">
-            <h2>Bookshelf Catalog</h2>
+            <h2 id="catalog-title">Bookshelf Catalog</h2>
             <p id="book-count">Showing all available books</p>
         </div>
 
@@ -662,6 +663,7 @@
 
 <script>
     let allBooks = [];
+    let currentCatalogView = 'all';
 
     // 1. Fetch the main catalog
     async function fetchBooks() {
@@ -669,7 +671,7 @@
             const response = await fetch('/api/public-books');
             if (!response.ok) throw new Error("Failed to fetch");
             allBooks = await response.json();
-            renderCatalog(allBooks);
+            renderCatalog(getVisibleBooks());
         } catch (error) {
             console.error(error);
             document.getElementById('catalog').innerHTML = '<p>Error loading collection.</p>';
@@ -813,6 +815,12 @@
         availability.appendChild(status);
         availability.appendChild(qtyText);
 
+        const meta = document.createElement("p");
+        meta.className = "small-text";
+        meta.textContent = currentCatalogView === "popular"
+            ? `${Number(book.reserve_count || 0)} reservation${Number(book.reserve_count || 0) === 1 ? "" : "s"}`
+            : `Added: ${formatBookDate(book.created_at || book.publish_date)}`;
+
         // Button Section
         const btn = document.createElement("button");
         btn.className = "checkout-btn";
@@ -827,6 +835,7 @@
         card.appendChild(title);
         card.appendChild(author);
         card.appendChild(availability);
+        card.appendChild(meta);
         card.appendChild(btn);
 
         catalog.appendChild(card);
@@ -835,12 +844,59 @@
 //___________________________________________________________________________________//
     // 3. Filter Search Logic
     function filterBooks() {
-        const query = document.getElementById('searchInput').value.toLowerCase();
-        const filtered = allBooks.filter(b => 
-            b.title.toLowerCase().includes(query) || 
-            b.author.toLowerCase().includes(query)
+        renderCatalog(getVisibleBooks());
+    }
+
+    function getVisibleBooks() {
+        const query = document.getElementById('searchInput').value.toLowerCase().trim();
+        let books = [...allBooks];
+
+        if (currentCatalogView === 'popular') {
+            books.sort((a, b) => Number(b.reserve_count || 0) - Number(a.reserve_count || 0) || b.id - a.id);
+            books = books.filter(book => Number(book.reserve_count || 0) > 0).slice(0, 12);
+        } else if (currentCatalogView === 'new') {
+            books.sort((a, b) => getBookTime(b) - getBookTime(a) || b.id - a.id);
+            books = books.slice(0, 12);
+        }
+
+        if (!query) {
+            return books;
+        }
+
+        return books.filter(book =>
+            book.title.toLowerCase().includes(query) ||
+            book.author.toLowerCase().includes(query) ||
+            (book.category || '').toLowerCase().includes(query)
         );
-        renderCatalog(filtered);
+    }
+
+    function showCatalog(view = 'all') {
+        currentCatalogView = view;
+        document.getElementById('catalog-section').style.display = 'block';
+        document.getElementById('borrowed-section').style.display = 'none';
+        document.getElementById('history-section').style.display = 'none';
+        document.getElementById('catalog-title').textContent = view === 'popular'
+            ? 'Popular Books'
+            : view === 'new'
+                ? 'New Arrivals'
+                : 'Bookshelf Catalog';
+
+        document.getElementById('catalogNav').classList.toggle('active', view === 'all');
+        document.getElementById('popularNav').classList.toggle('active', view === 'popular');
+        document.getElementById('newArrivalsNav').classList.toggle('active', view === 'new');
+        document.getElementById('borrowedNav').classList.remove('active');
+        document.getElementById('historyNav').classList.remove('active');
+
+        renderCatalog(getVisibleBooks());
+    }
+
+    function formatBookDate(dateValue) {
+        if (!dateValue) return 'Unknown';
+        return new Date(dateValue).toLocaleDateString();
+    }
+
+    function getBookTime(book) {
+        return new Date(book.created_at || book.publish_date || 0).getTime();
     }
 
     // 4. Reserve / Checkout Logic
