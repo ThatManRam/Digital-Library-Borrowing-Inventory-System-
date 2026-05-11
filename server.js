@@ -184,7 +184,14 @@ app.get('/logout', (req, res) => {
 app.get("/api/books", verifyToken,authorizeRoles("librarian"), async (req, res) => {
     try {
         const result = await pool.query(
-            "SELECT * FROM books ORDER BY id DESC"
+            `SELECT
+                books.*,
+                COALESCE(SUM(borrowed_books.quantity), 0)::int AS reserve_count,
+                COALESCE(SUM(borrowed_books.quantity), 0)::int AS borrow_count
+             FROM books
+             LEFT JOIN borrowed_books ON borrowed_books.book_id = books.id
+             GROUP BY books.id
+             ORDER BY books.id DESC`
         );
 
         res.json(result.rows);
@@ -198,7 +205,22 @@ app.get("/api/books", verifyToken,authorizeRoles("librarian"), async (req, res) 
 app.get("/api/public-books", async (req, res) => {
     try {
         const result = await pool.query(
-            "SELECT id, title, quantity, author,category, publish_date, image, about FROM books ORDER BY id DESC"
+            `SELECT
+                books.id,
+                books.title,
+                books.quantity,
+                books.author,
+                books.category,
+                books.publish_date,
+                books.image,
+                books.about,
+                books.created_at,
+                COALESCE(SUM(borrowed_books.quantity), 0)::int AS reserve_count,
+                COALESCE(SUM(borrowed_books.quantity), 0)::int AS borrow_count
+             FROM books
+             LEFT JOIN borrowed_books ON borrowed_books.book_id = books.id
+             GROUP BY books.id
+             ORDER BY books.id DESC`
         );
 
         res.json(result.rows);
@@ -391,59 +413,19 @@ app.post("/api/checkout/:id", verifyToken, authorizeRoles("user"), async (req, r
     try {
         await client.query("BEGIN");
 
-        const userId = req.user.userId;
-        const bookId = req.params.id;
-
-        // 1. Get the book
-        const bookResult = await client.query(
-            "SELECT * FROM books WHERE id = $1",
-            [bookId]
-        );
-
-        const book = bookResult.rows[0];
-
-        if (!book) {
-            await client.query("ROLLBACK");
-            return res.status(404).json({ message: "Book not found" });
-        }
-
-        if (book.quantity <= 0) {
-            await client.query("ROLLBACK");
-            return res.status(400).json({ message: "No copies available" });
-        }
-
-        // 2. Reduce book quantity
-        await client.query(
-            "UPDATE books SET quantity = quantity - 1 WHERE id = $1",
-            [bookId]
-        );
-
-        // 3. Check if user already borrowed this book
-        const existing = await client.query(
-            "SELECT * FROM borrowed_books WHERE user_id = $1 AND book_id = $2",
-            [userId, bookId]
-        );
-
-        if (existing.rows.length > 0) {
-            await client.query(
-                "UPDATE borrowed_books SET quantity = quantity + 1 WHERE user_id = $1 AND book_id = $2",
-                [userId, bookId]
-            );
-        } else {
-            await client.query(
-                "INSERT INTO borrowed_books (user_id, book_id, quantity) VALUES ($1, $2, 1)",
-                [userId, bookId]
-            );
-        }
+        const result = await borrowBookForUser(client, req.user, req.params.id);
 
         await client.query("COMMIT");
 
-        res.json({ message: "Book borrowed successfully" });
+        res.status(201).json({
+            message: "Book borrowed successfully",
+            borrowing: result.borrowing
+        });
 
     } catch (error) {
         await client.query("ROLLBACK");
         console.error(error.message);
-        res.status(500).json({ message: "Server Error" });
+        res.status(error.status || 500).json({ message: error.status ? error.message : "Server Error" });
 
     } finally {
         client.release();
@@ -457,14 +439,56 @@ app.get("/api/mybooks", verifyToken, authorizeRoles("user"), async (req, res) =>
 
         const result = await pool.query(`
             SELECT 
-                b.id,
+                borrowed_books.id,
+                borrowed_books.id AS borrowing_id,
+                borrowed_books.book_id,
                 b.title,
                 b.author,
-                bb.quantity
-            FROM borrowed_books bb
-            JOIN books b ON bb.book_id = b.id
-            WHERE bb.user_id = $1
+                b.category,
+                b.publish_date,
+                b.image,
+                b.about,
+                borrowed_books.borrowed_at,
+                borrowed_books.returned_at,
+                borrowed_books.status
+            FROM borrowed_books
+            JOIN books b ON borrowed_books.book_id = b.id
+            WHERE borrowed_books.user_id = $1
+              AND borrowed_books.returned_at IS NULL
+              AND COALESCE(borrowed_books.status, 'BORROWED') <> 'RETURNED'
+            ORDER BY borrowed_books.borrowed_at DESC
         `, [userId]);
+
+        res.json(result.rows);
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).json({ message: "Server Error" });
+    }
+});
+
+app.get("/api/my-history", verifyToken, authorizeRoles("user"), async (req, res) => {
+    try {
+        const result = await pool.query(
+            `SELECT 
+                borrowed_books.id,
+                borrowed_books.user_id,
+                borrowed_books.book_id,
+                borrowed_books.borrowed_at,
+                borrowed_books.returned_at,
+                borrowed_books.status,
+                b.title,
+                b.author,
+                b.category,
+                b.publish_date,
+                b.image,
+                b.about
+             FROM borrowed_books
+             JOIN books b ON borrowed_books.book_id = b.id
+             WHERE borrowed_books.user_id = $1
+             ORDER BY borrowed_books.borrowed_at DESC`,
+            [req.user.userId]
+        );
 
         res.json(result.rows);
 
@@ -478,71 +502,20 @@ app.post("/api/books/:id/borrow", verifyToken, authorizeRoles("user"), async (re
     const client = await pool.connect();
 
     try {
-        const { id } = req.params;
-
         await client.query("BEGIN");
 
-        const bookResult = await client.query(
-            "SELECT * FROM books WHERE id = $1 FOR UPDATE",
-            [id]
-        );
-
-        const book = bookResult.rows[0];
-
-        if (!book) {
-            await client.query("ROLLBACK");
-            return res.status(404).json({ message: "Book not found" });
-        }
-
-        const activeBorrowing = await client.query(
-            `SELECT id
-             FROM borrowings
-             WHERE user_id = $1
-               AND book_id = $2
-               AND returned_at IS NULL
-               AND COALESCE(status, 'BORROWED') <> 'RETURNED'`,
-            [req.user.userId, id]
-        );
-
-        if (activeBorrowing.rows.length > 0) {
-            await client.query("ROLLBACK");
-            return res.status(400).json({ message: "You have already borrowed this book." });
-        }
-
-        if (Number(book.quantity) <= 0) {
-            await client.query("ROLLBACK");
-            return res.status(400).json({ message: "No copies are available to borrow." });
-        }
-
-        await client.query(
-            "UPDATE books SET quantity = quantity - 1 WHERE id = $1",
-            [id]
-        );
-
-        const borrowingResult = await client.query(
-            `INSERT INTO borrowings (user_id, book_id, status)
-             VALUES ($1, $2, 'BORROWED')
-             RETURNING *`,
-            [req.user.userId, id]
-        );
-
-        await logUserAction(
-            client,
-            req.user.userId,
-            "borrow_book",
-            `${req.user.username} borrowed ${book.title}`
-        );
+        const result = await borrowBookForUser(client, req.user, req.params.id);
 
         await client.query("COMMIT");
 
         res.status(201).json({
             message: "Book borrowed successfully",
-            borrowing: borrowingResult.rows[0]
+            borrowing: result.borrowing
         });
     } catch (error) {
         await client.query("ROLLBACK");
         console.error(error.message);
-        res.status(500).json({ message: "Server Error" });
+        res.status(error.status || 500).json({ message: error.status ? error.message : "Server Error" });
     } finally {
         client.release();
     }
@@ -560,62 +533,22 @@ app.post("/api/books/return", verifyToken, authorizeRoles("user"), async (req, r
 
         await client.query("BEGIN");
 
-        const params = [req.user.userId];
-        let borrowingFilter = "";
-
-        if (borrowing_id) {
-            params.push(borrowing_id);
-            borrowingFilter = "AND borrowings.id = $2";
-        } else {
-            params.push(book_id);
-            borrowingFilter = "AND borrowings.book_id = $2";
-        }
-
-        const borrowingResult = await client.query(
-            `SELECT borrowings.*, books.title
-             FROM borrowings
-             JOIN books ON books.id = borrowings.book_id
-             WHERE borrowings.user_id = $1
-               ${borrowingFilter}
-               AND borrowings.returned_at IS NULL
-               AND COALESCE(borrowings.status, 'BORROWED') <> 'RETURNED'
-             ORDER BY borrowings.borrowed_at DESC
-             LIMIT 1
-             FOR UPDATE`,
-            params
-        );
-
-        const borrowing = borrowingResult.rows[0];
-
-        if (!borrowing) {
-            await client.query("ROLLBACK");
-            return res.status(404).json({ message: "Active borrowing record not found" });
-        }
-
-        await client.query(
-            "UPDATE books SET quantity = quantity + 1 WHERE id = $1",
-            [borrowing.book_id]
-        );
-
-        await client.query(
-            "UPDATE borrowings SET status = 'RETURNED', returned_at = CURRENT_TIMESTAMP WHERE id = $1",
-            [borrowing.id]
-        );
-
-        await logUserAction(
-            client,
-            req.user.userId,
-            "RETURN",
-            `${req.user.username} returned ${borrowing.title}`
-        );
+        const result = await returnBookForUser(client, req.user, {
+            borrowingId: borrowing_id,
+            bookId: book_id
+        });
 
         await client.query("COMMIT");
 
-        res.json({ message: "Book returned successfully" });
+        res.json({
+            message: "Book returned successfully",
+            borrowing: result.borrowing,
+            book: result.book
+        });
     } catch (error) {
         await client.query("ROLLBACK");
         console.error(error.message);
-        res.status(500).json({ message: "Server Error" });
+        res.status(error.status || 500).json({ message: error.status ? error.message : "Server Error" });
     } finally {
         client.release();
     }
@@ -629,51 +562,49 @@ app.put("/api/borrowings/:id/return", verifyToken, authorizeRoles("user"), async
 
         await client.query("BEGIN");
 
-        const borrowingResult = await client.query(
-            `SELECT borrowings.*, books.title
-             FROM borrowings
-             JOIN books ON books.id = borrowings.book_id
-             WHERE borrowings.id = $1 AND borrowings.user_id = $2
-             FOR UPDATE`,
-            [id, req.user.userId]
-        );
-
-        const borrowing = borrowingResult.rows[0];
-
-        if (!borrowing) {
-            await client.query("ROLLBACK");
-            return res.status(404).json({ message: "Borrowing record not found" });
-        }
-
-        if (borrowing.returned_at) {
-            await client.query("ROLLBACK");
-            return res.status(400).json({ message: "This book has already been returned." });
-        }
-
-        await client.query(
-            "UPDATE borrowings SET status = 'RETURNED', returned_at = CURRENT_TIMESTAMP WHERE id = $1",
-            [id]
-        );
-
-        await client.query(
-            "UPDATE books SET quantity = quantity + 1 WHERE id = $1",
-            [borrowing.book_id]
-        );
-
-        await logUserAction(
-            client,
-            req.user.userId,
-            "RETURN",
-            `${req.user.username} returned ${borrowing.title}`
-        );
+        const result = await returnBookForUser(client, req.user, {
+            borrowingId: id
+        });
 
         await client.query("COMMIT");
 
-        res.json({ message: "Book returned successfully" });
+        res.json({
+            message: "Book returned successfully",
+            borrowing: result.borrowing,
+            book: result.book
+        });
     } catch (error) {
         await client.query("ROLLBACK");
         console.error(error.message);
-        res.status(500).json({ message: "Server Error" });
+        res.status(error.status || 500).json({ message: error.status ? error.message : "Server Error" });
+    } finally {
+        client.release();
+    }
+});
+
+app.put("/api/borrowed-books/:id/return", verifyToken, authorizeRoles("user"), async (req, res) => {
+    const client = await pool.connect();
+
+    try {
+        const { id } = req.params;
+
+        await client.query("BEGIN");
+
+        const result = await returnBookForUser(client, req.user, {
+            borrowingId: id
+        });
+
+        await client.query("COMMIT");
+
+        res.json({
+            message: "Book returned successfully",
+            borrowing: result.borrowing,
+            book: result.book
+        });
+    } catch (error) {
+        await client.query("ROLLBACK");
+        console.error(error.message);
+        res.status(error.status || 500).json({ message: error.status ? error.message : "Server Error" });
     } finally {
         client.release();
     }
@@ -740,6 +671,133 @@ app.get("/api/book-logs/verify", verifyToken, authorizeRoles("librarian"), async
     }
 });
 
+
+function createHttpError(status, message) {
+    const error = new Error(message);
+    error.status = status;
+    return error;
+}
+
+async function borrowBookForUser(client, user, bookId) {
+    const bookResult = await client.query(
+        "SELECT * FROM books WHERE id = $1 FOR UPDATE",
+        [bookId]
+    );
+
+    const oldBook = bookResult.rows[0];
+
+    if (!oldBook) {
+        throw createHttpError(404, "Book not found");
+    }
+
+    const activeBorrowing = await client.query(
+        `SELECT id
+         FROM borrowed_books
+         WHERE user_id = $1
+           AND book_id = $2
+           AND returned_at IS NULL
+           AND COALESCE(status, 'BORROWED') <> 'RETURNED'`,
+        [user.userId, bookId]
+    );
+
+    if (activeBorrowing.rows.length > 0) {
+        throw createHttpError(400, "You have already borrowed this book.");
+    }
+
+    if (Number(oldBook.quantity) <= 0) {
+        throw createHttpError(400, "No copies are available to borrow.");
+    }
+
+    const updatedBookResult = await client.query(
+        "UPDATE books SET quantity = quantity - 1 WHERE id = $1 RETURNING *",
+        [bookId]
+    );
+    const updatedBook = updatedBookResult.rows[0];
+
+    const borrowingResult = await client.query(
+        `INSERT INTO borrowed_books (user_id, book_id, quantity, status)
+         VALUES ($1, $2, 1, 'BORROWED')
+         RETURNING *`,
+        [user.userId, bookId]
+    );
+    const borrowing = borrowingResult.rows[0];
+
+    await logUserAction(
+        client,
+        user.userId,
+        "RESERVE",
+        `${user.username} reserved ${oldBook.title}`
+    );
+
+    return {
+        borrowing,
+        book: updatedBook
+    };
+}
+
+async function returnBookForUser(client, user, { borrowingId, bookId }) {
+    const params = [user.userId];
+    let borrowingFilter = "";
+
+    if (borrowingId) {
+        params.push(borrowingId);
+        borrowingFilter = "AND borrowed_books.id = $2";
+    } else if (bookId) {
+        params.push(bookId);
+        borrowingFilter = "AND borrowed_books.book_id = $2";
+    } else {
+        throw createHttpError(400, "book_id or borrowing_id is required");
+    }
+
+    const borrowingResult = await client.query(
+        `SELECT borrowed_books.*, row_to_json(books) AS book
+         FROM borrowed_books
+         JOIN books ON books.id = borrowed_books.book_id
+         WHERE borrowed_books.user_id = $1
+           ${borrowingFilter}
+           AND borrowed_books.returned_at IS NULL
+           AND COALESCE(borrowed_books.status, 'BORROWED') <> 'RETURNED'
+         ORDER BY borrowed_books.borrowed_at DESC
+         LIMIT 1
+         FOR UPDATE OF borrowed_books, books`,
+        params
+    );
+
+    const borrowing = borrowingResult.rows[0];
+
+    if (!borrowing) {
+        throw createHttpError(404, "Active borrowing record not found");
+    }
+
+    const oldBook = borrowing.book;
+
+    const updatedBookResult = await client.query(
+        "UPDATE books SET quantity = quantity + 1 WHERE id = $1 RETURNING *",
+        [borrowing.book_id]
+    );
+    const updatedBook = updatedBookResult.rows[0];
+
+    const returnedBorrowingResult = await client.query(
+        `UPDATE borrowed_books
+         SET status = 'RETURNED', returned_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+         RETURNING *`,
+        [borrowing.id]
+    );
+    const returnedBorrowing = returnedBorrowingResult.rows[0];
+
+    await logUserAction(
+        client,
+        user.userId,
+        "RETURN",
+        `${user.username} returned ${oldBook.title}`
+    );
+
+    return {
+        borrowing: returnedBorrowing,
+        book: updatedBook
+    };
+}
 
 
 //used to clean :)
@@ -1001,6 +1059,32 @@ async function Database_Creation(){
                 )
             );
 
+            CREATE TABLE IF NOT EXISTS borrowed_books (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                quantity INTEGER NOT NULL DEFAULT 1,
+                borrowed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                returned_at TIMESTAMP,
+                status VARCHAR(20) NOT NULL DEFAULT 'BORROWED'
+                    CHECK (status IN ('BORROWED', 'RETURNED')),
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                CHECK (
+                    returned_at IS NULL
+                    OR returned_at >= borrowed_at
+                )
+            );
+
+            ALTER TABLE borrowed_books
+            ADD COLUMN IF NOT EXISTS returned_at TIMESTAMP;
+
+            ALTER TABLE borrowed_books
+            ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'BORROWED';
+
+            ALTER TABLE borrowed_books
+            ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
             CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 
             CREATE INDEX IF NOT EXISTS idx_books_title ON books(title);
@@ -1016,7 +1100,11 @@ async function Database_Creation(){
 
             CREATE INDEX IF NOT EXISTS idx_borrowings_user_id ON borrowings(user_id);
             CREATE INDEX IF NOT EXISTS idx_borrowings_book_id ON borrowings(book_id);
-            CREATE INDEX IF NOT EXISTS idx_borrowings_status ON borrowings(status);`)
+            CREATE INDEX IF NOT EXISTS idx_borrowings_status ON borrowings(status);
+
+            CREATE INDEX IF NOT EXISTS idx_borrowed_books_user_id ON borrowed_books(user_id);
+            CREATE INDEX IF NOT EXISTS idx_borrowed_books_book_id ON borrowed_books(book_id);
+            CREATE INDEX IF NOT EXISTS idx_borrowed_books_status ON borrowed_books(status);`)
         console.log("Database tables are ready");
 
     } catch (error){
