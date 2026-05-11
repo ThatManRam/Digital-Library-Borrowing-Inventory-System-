@@ -928,10 +928,12 @@
 }
 
     // 5. Fetch Borrowed Books
-    async function fetchMyBooks() {
+   /* async function fetchMyBooks() {
         try {
             const response = await fetch('/api/mybooks');
             const myBooks = await response.json();
+
+
             const container = document.getElementById('my-books-grid');
             const section = document.getElementById('my-library-section');
 
@@ -949,7 +951,147 @@
         } catch (err) {
             console.error(err);
         }
+    }*/
+   
+   // 1. Updated fetch to target the specific tab container
+    async function fetchMyBooks() {
+        try {
+            const response = await fetch('/api/mybooks');
+            const myBooks = await response.json();
+            
+            // Targets the div inside the 'My Borrowed' section
+            const container = document.getElementById('borrowed-list');
+            const countLabel = document.getElementById('borrowed-count');
+
+            if (myBooks && myBooks.length > 0) {
+                countLabel.textContent = `${myBooks.length} book(s) checked out`;
+                container.innerHTML = myBooks.map(book => `
+                    <div class="book-card">
+                        <img src="${book.image || ''}" class="book-image" alt="${book.title}">
+                        <div class="book-title">${book.title}</div>
+                        <div class="book-author">by ${book.author}</div>
+                        <p class="small-text">Borrowed: ${new Date(book.borrowed_at).toLocaleDateString()}</p>
+                        <button class="return-btn" onclick="handleReturn(${book.borrowing_id})">
+                            Return Book
+                        </button>
+                    </div>
+                `).join('');
+            } else {
+                countLabel.textContent = 'No active borrowings';
+                container.innerHTML = '<p>Your borrowed bookshelf is empty.</p>';
+            }
+        } catch (err) {
+            console.error("Fetch Error:", err);
+        }
     }
+
+// 1. View Management (The Switcher)
+    function setActiveView(view) {
+        const catalogSec = document.getElementById('catalog-section');
+        const borrowedSec = document.getElementById('borrowed-section');
+        const historySec = document.getElementById('history-section');
+
+        // Hide everything first
+        catalogSec.style.display = 'none';
+        borrowedSec.style.display = 'none';
+        historySec.style.display = 'none';
+
+        // Show only the selected tab
+        if (view === 'catalog') catalogSec.style.display = 'block';
+        if (view === 'borrowed') borrowedSec.style.display = 'block';
+        if (view === 'history') historySec.style.display = 'block';
+
+        // Update CSS 'active' class on sidebar links
+        document.getElementById('catalogNav').classList.toggle('active', view === 'catalog' && currentCatalogView === 'all');
+        document.getElementById('popularNav').classList.toggle('active', view === 'catalog' && currentCatalogView === 'popular');
+        document.getElementById('newArrivalsNav').classList.toggle('active', view === 'catalog' && currentCatalogView === 'new');
+        document.getElementById('borrowedNav').classList.toggle('active', view === 'borrowed');
+        document.getElementById('historyNav').classList.toggle('active', view === 'history');
+    }
+
+    // 2. Navigation Triggers (The Buttons)
+    function showCatalog(view = 'all') {
+        currentCatalogView = view;
+        setActiveView('catalog');
+        document.getElementById('catalog-title').textContent = view === 'popular'
+            ? 'Popular Books'
+            : view === 'new'
+                ? 'New Arrivals'
+                : 'Bookshelf Catalog';
+        renderCatalog(getVisibleBooks());
+    }
+
+    function showBorrowed() {
+        setActiveView('borrowed');
+        fetchMyBooks(); // Load borrowed tab
+    }
+
+    function showHistory() {
+        setActiveView('history');
+        fetchMyHistory(); // Load history tab
+    }
+
+    // 3. Return Logic
+    async function handleReturn(borrowingId) {
+        if (!confirm("Return this book?")) return;
+        try {
+            const response = await fetch(`/api/borrowings/${borrowingId}/return`, { method: 'PUT' });
+            if (response.ok) {
+                alert("Book returned!");
+                fetchMyBooks(); 
+                fetchBooks();   
+            }
+        } catch (err) {
+            console.error("Return error:", err);
+        }
+    }
+
+    // 4. Data Fetching: History
+    async function fetchMyHistory() {
+        try {
+            const response = await fetch('/api/my-history');
+            const history = await response.json();
+            const container = document.getElementById('history-list');
+            const countLabel = document.getElementById('history-count');
+
+            if (history && history.length > 0) {
+                countLabel.textContent = `${history.length} records found`;
+                container.innerHTML = history.map(item => {
+                    const isReturned = item.returned_at || item.status === 'RETURNED';
+                    const statusClass = isReturned ? 'status-available' : 'status-low';
+                    const statusText = isReturned ? 'Returned' : 'Currently Borrowed';
+
+                    return `
+                        <div class="history-item">
+                            <div>
+                                <strong>${item.title}</strong>
+                                <p class="small-text">
+                                    Borrowed: ${new Date(item.borrowed_at).toLocaleDateString()} 
+                                    ${item.returned_at ? `| Returned: ${new Date(item.returned_at).toLocaleDateString()}` : ''}
+                                </p>
+                            </div>
+                            <span class="status-pill ${statusClass}">${statusText}</span>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                countLabel.textContent = 'No records';
+                container.innerHTML = '<p>Your history is currently empty.</p>';
+            }
+        } catch (err) {
+            console.error("History Error:", err);
+        }
+    }
+
+    // 5. Initialize the page (Ensures catalog loads on start)
+    document.addEventListener('DOMContentLoaded', () => {
+        fetchBooks();
+        fetchMyBooks();
+    });
+
+    // Keep your fetchBooks, fetchMyBooks, and logout functions below this line
+
+
 
     function logout() {
         window.location.href = '/logout';
@@ -960,5 +1102,5 @@
     fetchMyBooks();
 </script>
 
-</body>
+    </body>
 </html>
