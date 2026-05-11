@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>City Library</title>
+  <title>Funny Library</title>
 
   <style>
     * {
@@ -203,7 +203,7 @@
 <body>
 
   <header>
-    <h1>City Library</h1>
+    <h1>Funny Library</h1>
     <nav>
       <a href="/">Home</a>
       <a href="/About">About</a>
@@ -212,8 +212,8 @@
   </header>
 
   <section class="hero">
-    <h2>Welcome to City Library</h2>
-    <p>Explore books, digital resources, community events, and more.</p>
+    <h2>Welcome to Funny Library</h2>
+    <p>Securely browse, borrow book</p>
     <button type="button" onclick="browseCatalog()">Browse Catalog</button>
   </section>
 
@@ -222,9 +222,14 @@
     <p>Find books, magazines, research materials, and online resources.</p>
 
     <div class="search-box">
-      <input type="text" placeholder="Search by title, author, or keyword..." />
-      <button>Search</button>
-    </div>
+  <input 
+    type="text" 
+    id="searchInput"
+    placeholder="Search by title, author, category, or keyword..."
+    oninput="filterBooks()"
+  />
+  <button type="button" onclick="browseCatalog();filterBooks();">Search</button>
+</div>
   </section>
 
   <section class="section" id="catalog-section">
@@ -254,57 +259,92 @@
     <p>&copy; Digital Library Gang</p>
   </footer>
 
-  <script>
-    async function browseCatalog() {
-      document.getElementById("catalog-section").scrollIntoView({ behavior: "smooth" });
-      await loadCatalog();
-    }
+ <script>
+  let allBooks = [];
 
-    async function loadCatalog() {
-      const catalogList = document.getElementById("catalog-list");
-      catalogList.innerHTML = "<p>Loading catalog...</p>";
+  async function fetchBooks() {
+    const catalogList = document.getElementById("catalog-list");
+    catalogList.innerHTML = "<p>Loading catalog...</p>";
 
-      try {
-        const response = await fetch("/api/public-books");
+    try {
+      const response = await fetch("/api/public-books");
 
-        if (!response.ok) {
-          throw new Error("Could not load catalog");
-        }
-
-        const books = await response.json();
-        catalogList.innerHTML = "";
-
-        if (books.length === 0) {
-          const emptyState = document.createElement("div");
-          emptyState.className = "empty-catalog";
-          emptyState.textContent = "No books are in the catalog yet. Please check back later.";
-          catalogList.appendChild(emptyState);
-          return;
-        }
-
-        books.forEach(book => {
-          const card = document.createElement("div");
-          card.className = "book-card";
-
-          const title = document.createElement("h3");
-          title.textContent = book.title;
-
-          const author = document.createElement("p");
-          author.textContent = `Author: ${book.author}`;
-
-          const quantity = document.createElement("p");
-          quantity.textContent = `${book.quantity} copies available`;
-
-          card.appendChild(title);
-          card.appendChild(author);
-          card.appendChild(quantity);
-          catalogList.appendChild(card);
-        });
-      } catch (error) {
-        console.error(error);
-        catalogList.innerHTML = "<p>Catalog is unavailable right now.</p>";
+      if (!response.ok) {
+        throw new Error("Could not load catalog");
       }
+
+      allBooks = await response.json();
+      renderCatalog(allBooks);
+
+    } catch (error) {
+      console.error(error);
+      catalogList.innerHTML = "<p>Catalog is unavailable right now.</p>";
     }
+  }
+
+  function filterBooks() {
+    const query = document.getElementById("searchInput").value.toLowerCase().trim();
+
+    const filteredBooks = allBooks.filter(book => {
+      return (
+        String(book.title || "").toLowerCase().includes(query) ||
+        String(book.author || "").toLowerCase().includes(query) ||
+        String(book.category || "").toLowerCase().includes(query) ||
+        String(book.about || "").toLowerCase().includes(query)
+      );
+    });
+
+    renderCatalog(filteredBooks);
+  }
+
+  function renderCatalog(books) {
+    const catalogList = document.getElementById("catalog-list");
+    catalogList.innerHTML = "";
+
+    if (books.length === 0) {
+      const emptyState = document.createElement("div");
+      emptyState.className = "empty-catalog";
+      emptyState.textContent = "No books match your search.";
+      catalogList.appendChild(emptyState);
+      return;
+    }
+
+    books.forEach(book => {
+      const card = document.createElement("div");
+      card.className = "book-card";
+
+      const title = document.createElement("h3");
+      title.textContent = book.title;
+
+      const author = document.createElement("p");
+      author.textContent = `Author: ${book.author}`;
+
+      const category = document.createElement("p");
+      category.textContent = `Category: ${book.category || "Unknown"}`;
+
+      const quantity = document.createElement("p");
+      quantity.textContent = `${book.quantity} copies available`;
+
+      const about = document.createElement("p");
+      about.textContent = book.about || "";
+
+      card.appendChild(title);
+      card.appendChild(author);
+      card.appendChild(category);
+      card.appendChild(quantity);
+      card.appendChild(about);
+
+      catalogList.appendChild(card);
+    });
+  }
+
+  async function browseCatalog() {
+    document.getElementById("catalog-section").scrollIntoView({ behavior: "smooth" });
+
+    if (allBooks.length === 0) {
+      await fetchBooks();
+    }
+  }
   </script>
 
 </body>
